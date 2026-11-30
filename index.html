@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>데일리 영어 리딩 클럽</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg: #f8fafc;
@@ -20,7 +23,7 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.55;
@@ -499,6 +502,13 @@
       margin-top: 4px;
       line-height: 1.45;
       letter-spacing: 0.01em;
+    }
+    .zh-text {
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      font-size: 17px;
+      font-weight: 500;
+      line-height: 1.85;
+      letter-spacing: 0.02em;
     }
     body.hide-pinyin .zh-pinyin-line {
       display: none;
@@ -2251,7 +2261,7 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
 
     const pinyinText = extractPinyinFromNote_(sentenceObj.note);
     const pinyinHtml = pinyinText ? `<div class="zh-pinyin-line">${pinyinText}</div>` : '';
-    return `<div>${htmlParts.join('')}</div>${pinyinHtml}`;
+    return `<div class="zh-text">${htmlParts.join('')}</div>${pinyinHtml}`;
   }
 
   // [영어 문장 렌더링]
