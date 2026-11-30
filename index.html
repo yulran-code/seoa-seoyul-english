@@ -412,6 +412,8 @@
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
     .btn-primary:hover:not(:disabled) { background: #2563eb; }
+    .btn-pinyin { background: #eef2ff; color: #3949ab; border-color: #c5cae9; }
+    .btn-pinyin:hover:not(:disabled) { background: #e0e7ff; }
     .btn-rec { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
     .btn-rec.recording { background: #dc2626; color: #fff; border-color: #dc2626; animation: pulse 1s infinite; }
     .btn-play-rec { background: #ecfdf5; color: #059669; border-color: #a7f3d0; }
@@ -487,6 +489,19 @@
       line-height: 1.75;
       width: 100%;
       word-break: keep-all;
+    }
+    /* 중국어 문장별 병음 줄 & 일괄 숨김 토글 */
+    .zh-pinyin-line {
+      font-size: 0.88em;
+      color: #4f46e5;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-weight: 500;
+      margin-top: 4px;
+      line-height: 1.45;
+      letter-spacing: 0.01em;
+    }
+    body.hide-pinyin .zh-pinyin-line {
+      display: none;
     }
     .word-token {
       display: inline-block;
@@ -801,7 +816,7 @@
   <header>
     <div class="brand">
       <h1>📚 데일리 영어 리딩 클럽</h1>
-      <p>코난 · 하이큐 · 도라에몽 · 향꽃과 함께하는 하루 10분 영어</p>
+      <p>코난 · 하이큐 · 도라에몽 · 향꽃과 함께하는 하루 10분 학습</p>
     </div>
     <div class="header-actions">
       <span id="connStatus" class="status-badge">⚡ 즉시 캐시 모드</span>
@@ -844,7 +859,7 @@
     <div id="studyView">
       <div id="categorySwitchBar" class="category-switch-bar hidden">
         <button type="button" id="catPublicBtn" class="cat-btn active" onclick="switchStoryCategory('public')">📚 가족 스토리</button>
-        <button type="button" id="catPrivateBtn" class="cat-btn private-cat" onclick="switchStoryCategory('private')">✝️ 나만의 묵상 아티클</button>
+        <button type="button" id="catPrivateBtn" class="cat-btn private-cat" onclick="switchStoryCategory('private')">🔒 나만의 묵상 & 중국어</button>
       </div>
 
       <div class="level-tabs" id="levelTabs"></div>
@@ -861,6 +876,7 @@
             <button class="btn" onclick="stopSpeech()">⏹ 정지</button>
             <button class="btn" onclick="cycleSpeed()" id="speedBtn">속도 1.0x</button>
             <button class="btn" onclick="toggleAllKo()" id="allKoBtn">🇰🇷 전체 해석 보기</button>
+            <button class="btn btn-pinyin" id="btnTogglePinyin" onclick="togglePinyin()" style="display:none;">🔤 병음 숨기기</button>
           </div>
         </div>
 
@@ -898,7 +914,7 @@
       <div class="card">
         <div class="sec-header-row">
           <h3 class="sec-title">🗣️ 소리 내어 따라 말하기</h3>
-          <span style="font-size:11.5px;color:var(--muted);">단어 터치 시 천천히 한 단어씩 발음 재생 · 전 문장 녹음 시 자동 완료</span>
+          <span style="font-size:11.5px;color:var(--muted);">단어·한자 터치 시 천천히 한 글자씩 발음 재생 · 전 문장 녹음 시 자동 완료</span>
         </div>
         <div id="speakingList"></div>
       </div>
@@ -1004,7 +1020,7 @@
     <p style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">1. 구글 시트 웹앱 주소(<code>.../exec</code>)</p>
     <input id="gasUrlInput" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
 
-    <p style="font-size:12.5px;color:var(--muted);margin:14px 0 6px;">2. 단어/청크 보조 읽기용 기기 음성 선택 (본문 전체·문장 듣기는 AI 성우 오디오 자동 사용)</p>
+    <p style="font-size:12.5px;color:var(--muted);margin:14px 0 6px;">2. 영어 단어/청크 보조 읽기용 기기 음성 선택 (본문 전체·문장 듣기는 AI 성우 오디오, 중국어는 표준 중국어 음성 자동 사용)</p>
     <div style="display:flex;gap:6px;">
       <select id="voiceSelect" class="input-field" style="flex:1;"></select>
       <button class="btn" type="button" onclick="previewSelectedVoice()">🔊 미리듣기</button>
@@ -1037,7 +1053,6 @@
 </div>
 
 <script>
-// ★ 여기에 Apps Script 웹앱 주소를 한 번만 넣어두면 모든 기기에서 자동 연결됩니다!
 const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycby7pqe1UeemP6U6QNUacfO65hF-7g93Eh9aj1N-Rjis1WECHgAgYGQF3aWiB4Ocm9Ye6A/exec";
 
 const DEFAULT_USERS = [
@@ -1093,7 +1108,7 @@ let currentStoryIdx = 0;
 let progressData = JSON.parse(localStorage.getItem('backup_progress') || '{}');
 let rewardsList = [];
 let redemptionsList = [];
-let sheetDictionaryMap = {};  
+let sheetDictionaryMap = {};
 
 let showAllKo = false;
 let showAllVocabMean = false;
@@ -1102,7 +1117,6 @@ let speechRate = 1.0;
 let stepPlayCancel = false;
 const isReviewMode = new URLSearchParams(window.location.search).get('mode') === 'review';
 
-// 메모리 캐시 + IndexedDB 영구 캐시 + 진행 중 요청 중복 방지 맵
 const audioBlobCache = {};
 const audioFetchPromises = {};
 const idbAudioSet = new Set();
@@ -1131,6 +1145,13 @@ function getTodayKstStr() {
   return `${y}-${m}-${d}`;
 }
 
+function escapeInlineArg(str) {
+  return String(str || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '&quot;');
+}
+
 function getFilteredStories() {
   const list = activeCategory === 'private'
     ? allStories.filter(s => s.owner === currentUser)
@@ -1152,6 +1173,55 @@ function notifyToast(htmlMsg, durationMs = 3800) {
   toast.classList.remove('hidden');
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => toast.classList.add('hidden'), durationMs);
+}
+
+/* ==================== 중국어 판별 및 병음 토글 ==================== */
+function isChineseText_(text) {
+  return /[\u4e00-\u9fff]/.test(String(text || ''));
+}
+
+function isChineseStory_(story, lvData) {
+  if (!story) return false;
+  if (String(story.series || '').toLowerCase() === 'chinese') return true;
+  if (isChineseText_(story.title)) return true;
+  const firstSent = lvData?.sentences?.[0]?.en || '';
+  return isChineseText_(firstSent);
+}
+
+function extractPinyinFromNote_(noteText) {
+  const raw = String(noteText || '');
+  const match = raw.match(/🗣️\s*\[([^\]]+)\]/) || raw.match(/\[([^\]]+)\]/);
+  return match ? match[1].trim() : '';
+}
+
+function stripPinyinFromNote_(noteText) {
+  const raw = String(noteText || '').trim();
+  const cleaned = raw.replace(/^🗣️\s*\[[^\]]+\]\s*/i, '').trim();
+  return cleaned;
+}
+
+function updatePinyinButtonVisibility_(isChinese) {
+  const btn = document.getElementById('btnTogglePinyin');
+  if (!btn) return;
+  btn.style.display = isChinese ? 'inline-flex' : 'none';
+  const isHidden = document.body.classList.contains('hide-pinyin');
+  btn.textContent = isHidden ? '🔤 병음 보기' : '🔤 병음 숨기기';
+}
+
+function togglePinyin() {
+  const isHidden = document.body.classList.toggle('hide-pinyin');
+  localStorage.setItem('hide_pinyin', isHidden ? '1' : '0');
+  const btn = document.getElementById('btnTogglePinyin');
+  if (btn) {
+    btn.textContent = isHidden ? '🔤 병음 보기' : '🔤 병음 숨기기';
+  }
+}
+
+function speakBrowserTts_(text, customRate) {
+  stopSpeech();
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return;
+  window.speechSynthesis.speak(createUtterance(cleanText, customRate || 0.85));
 }
 
 /* ==================== IndexedDB 오디오 영구 저장소 ==================== */
@@ -1284,6 +1354,10 @@ function applyPayloadToState(data) {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
+  if (localStorage.getItem('hide_pinyin') === '1') {
+    document.body.classList.add('hide-pinyin');
+  }
+
   initCloudMp3PlayerEvents();
   openAudioIdb();
 
@@ -1937,13 +2011,12 @@ const IRREGULAR_VERB_MAP = {
   "bought": "buy", "buys": "buy",
   "stole": "steal", "stolen": "steal", "steals": "steal",
   "hid": "hide", "hidden": "hide", "hides": "hide",
-  " woke": "wake", "woken": "wake", "wakes": "wake",
+  "woke": "wake", "woken": "wake", "wakes": "wake",
   "was": "be", "were": "be", "been": "be", "am": "be", "is": "be", "are": "be"
 };
 
-// 초등 기초~일상 회화 내장 미니 사전 (외부 인터넷 없이 즉시 조회)
+// 초등 기초~일상 회화 내장 미니 사전
 const BUILTIN_MINI_DICT = {
-  // 동사 & 상태
   "look": "보다, 바라보다", "find": "찾다, 발견하다", "open": "열다, 열린",
   "close": "닫다, 가까운", "run": "달리다, 뛰다", "jump": "점프하다, 뛰다",
   "walk": "걷다, 산책하다", "help": "돕다, 도움", "try": "노력하다, 시도하다",
@@ -1966,7 +2039,6 @@ const BUILTIN_MINI_DICT = {
   "hit": "치다, 맞히다", "drop": "떨어뜨리다", "pick": "고르다, 줍다",
   "share": "나누다, 공유하다", "trust": "믿다, 신뢰", "promise": "약속하다, 약속",
 
-  // 감정 & 형용사
   "happy": "행복한, 기쁜", "sad": "슬픈", "worried": "걱정하는, 불안한",
   "afraid": "무서워하는, 두려워하는", "surprised": "놀란", "tired": "피곤한",
   "angry": "화난", "excited": "신난, 들뜬", "nervous": "긴장되는, 떨리는",
@@ -1983,7 +2055,6 @@ const BUILTIN_MINI_DICT = {
   "same": "같은", "different": "다른", "right": "맞는, 옳은, 오른쪽", "wrong": "틀린, 잘못된",
   "empty": "빈, 비어 있는", "full": "가득 찬", "busy": "바쁜", "free": "자유로운, 한가한",
 
-  // 부사 & 연결어 & 전치사
   "together": "함께", "alone": "혼자", "again": "다시", "already": "이미, 벌써",
   "always": "항상", "never": "결코 ~않다", "sometimes": "가끔", "often": "자주",
   "soon": "곧, 머지않아", "finally": "마침내, 드디어", "suddenly": "갑자기",
@@ -1994,18 +2065,17 @@ const BUILTIN_MINI_DICT = {
   "because": "~때문에", "before": "~전에", "after": "~후에", "when": "~할 때",
   "while": "~하는 동안", "if": "만약 ~라면", "until": "~할 때까지", "around": "주위에, ~쯤",
 
-  // 명사 (학교·일상·사물)
   "friend": "친구", "family": "가족", "parent": "부모", "teacher": "선생님", "student": "학생",
   "school": "학교", "class": "수업, 반", "room": "방", "door": "문", "window": "창문",
   "table": "탁자, 표", "chair": "의자", "desk": "책상", "bed": "침대", "floor": "바닥, 층",
   "book": "책", "page": "쪽, 페이지", "word": "단어, 말", "story": "이야기", "note": "메모, 쪽지",
   "letter": "편지, 글자", "paper": "종이", "pen": "펜", "pencil": "연필", "bag": "가방",
   "box": "상자", "key": "열쇠", "lock": "자물쇠", "map": "지도", "picture": "그림, 사진",
-  "sound": "소리", "voice": "목소리", "light": "빛, 불빛", "shadow": "그림자",
+  "sound": "소리", "voice": "목소리", "shadow": "그림자",
   "time": "시간, 때", "day": "날, 낮", "morning": "아침", "afternoon": "오후", "evening": "저녁", "night": "밤",
   "today": "오늘", "tomorrow": "내일", "yesterday": "어제", "week": "주", "year": "해, 년",
   "place": "장소, 곳", "way": "길, 방법", "thing": "것, 물건", "problem": "문제", "idea": "생각, 아이디어",
-  "plan": "계획", "dream": "꿈", "hope": "희망, 바라다", "wish": "소원, 바라다", "help": "도움, 돕다",
+  "plan": "계획", "dream": "꿈", "hope": "희망, 바라다", "wish": "소원, 바라다",
   "water": "물", "food": "음식", "tree": "나무", "flower": "꽃", "garden": "정원",
   "street": "거리, 길", "town": "마을, 도시", "city": "도시", "country": "나라, 시골", "world": "세상, 세계",
   "hand": "손", "eye": "눈", "ear": "귀", "head": "머리", "face": "얼굴", "heart": "마음, 심장", "mind": "마음, 생각"
@@ -2016,12 +2086,10 @@ function getStemCandidates(word) {
   if (!w) return [];
   const candidates = new Set([w]);
 
-  // 불규칙 동사 원형 추가
   if (IRREGULAR_VERB_MAP[w]) {
     candidates.add(IRREGULAR_VERB_MAP[w]);
   }
 
-  // 규칙 어미 변형 후보 추가
   if (w.endsWith('ies') && w.length > 3) {
     const baseY = w.slice(0, -3) + 'y';
     candidates.add(baseY);
@@ -2037,7 +2105,6 @@ function getStemCandidates(word) {
     const stemE = stem + 'e';
     candidates.add(stem);
     candidates.add(stemE);
-    // 이중자음(running -> run, sitting -> sit) 처리
     if (stem.length >= 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
       candidates.add(stem.slice(0, -1));
     }
@@ -2072,7 +2139,6 @@ function getStemCandidates(word) {
 function lookupWordMeaning(word, vocabObj) {
   const candidates = getStemCandidates(word);
 
-  // 1순위: 현재 회차 핵심 어휘(vocab)
   if (vocabObj) {
     const entries = Object.entries(vocabObj);
     for (const cand of candidates) {
@@ -2081,14 +2147,12 @@ function lookupWordMeaning(word, vocabObj) {
     }
   }
 
-  // 2순위: 구글 시트 VocabDictionary 탭
   if (typeof sheetDictionaryMap !== 'undefined' && sheetDictionaryMap) {
     for (const cand of candidates) {
       if (sheetDictionaryMap[cand]) return sheetDictionaryMap[cand];
     }
   }
 
-  // 3순위: 앱 내장 미니 사전
   for (const cand of candidates) {
     if (BUILTIN_MINI_DICT[cand]) return BUILTIN_MINI_DICT[cand];
   }
@@ -2111,10 +2175,91 @@ function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
 }
 
 function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
-  const rawWords = sentenceObj.en.split(/\s+/);
+  const rawText = String(sentenceObj.en || '');
+  const chunks = getSentenceChunks(sentenceObj);
+
+  // [중국어 문장 전용 렌더링] 핵심 어휘 덩어리 매칭 + 한자 클릭 발음 + 문장별 병음 줄
+  if (isChineseText_(rawText)) {
+    updatePinyinButtonVisibility_(true);
+
+    const vocabEntries = vocabObj
+      ? Object.entries(vocabObj).sort((a, b) => b[0].trim().length - a[0].trim().length)
+      : [];
+
+    const chunkEndCharSet = new Set();
+    if (isReviewMode && chunks.length > 1) {
+      let accLen = 0;
+      for (let c = 0; c < chunks.length - 1; c++) {
+        accLen += chunks[c].length;
+        chunkEndCharSet.add(accLen - 1);
+      }
+    }
+
+    const htmlParts = [];
+    let i = 0;
+    let tokenIdx = 0;
+
+    while (i < rawText.length) {
+      let matched = null;
+
+      for (const [vKey, vMean] of vocabEntries) {
+        const cleanKey = vKey.trim();
+        if (!cleanKey) continue;
+        if (rawText.slice(i, i + cleanKey.length) === cleanKey) {
+          matched = { key: cleanKey, mean: vMean };
+          break;
+        }
+      }
+
+      if (matched) {
+        const endIdx = i + matched.key.length - 1;
+        const safeKey = escapeInlineArg(matched.key);
+        const safeMean = escapeInlineArg(matched.mean);
+        let slashHtml = '';
+        for (let pos = i; pos <= endIdx; pos++) {
+          if (chunkEndCharSet.has(pos)) {
+            slashHtml = `<span class="review-chunk-slash" title="검수용 끊어읽기 구분선">/</span>`;
+          }
+        }
+        htmlParts.push(
+          `<span class="word-token" id="wt-${sentIdx}-${tokenIdx}">` +
+          `<span class="vocab-highlight" onclick="event.stopPropagation(); showWordPopup('${safeKey}', '${safeMean}')">${matched.key}</span>` +
+          `</span>${slashHtml}`
+        );
+        i += matched.key.length;
+        tokenIdx++;
+      } else {
+        const ch = rawText[i];
+        const slashHtml = chunkEndCharSet.has(i)
+          ? `<span class="review-chunk-slash" title="검수용 끊어읽기 구분선">/</span>`
+          : '';
+
+        if (/[\u4e00-\u9fff]/.test(ch)) {
+          const safeCh = escapeInlineArg(ch);
+          htmlParts.push(
+            `<span class="word-token" id="wt-${sentIdx}-${tokenIdx}">` +
+            `<span onclick="event.stopPropagation(); speakBrowserTts_('${safeCh}', 0.8)">${ch}</span>` +
+            `</span>${slashHtml}`
+          );
+        } else {
+          htmlParts.push(`${ch}${slashHtml}`);
+        }
+        i++;
+        tokenIdx++;
+      }
+    }
+
+    const pinyinText = extractPinyinFromNote_(sentenceObj.note);
+    const pinyinHtml = pinyinText ? `<div class="zh-pinyin-line">${pinyinText}</div>` : '';
+    return `<div>${htmlParts.join('')}</div>${pinyinHtml}`;
+  }
+
+  // [영어 문장 렌더링]
+  updatePinyinButtonVisibility_(false);
+
+  const rawWords = rawText.split(/\s+/);
   const cleanWords = rawWords.map(w => w.toLowerCase().replace(/[^a-z']/g, ''));
   const vocabEntries = vocabObj ? Object.entries(vocabObj).sort((a, b) => b[0].length - a[0].length) : [];
-  const chunks = getSentenceChunks(sentenceObj);
   const chunkEndSet = new Set(chunks.slice(0, -1).map(c => c.end));
 
   const wordMeanMap = {};
@@ -2151,14 +2296,14 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
     const cleanAlpha = rawWord.replace(/[^a-zA-Z']/g, '');
     const baseName = cleanAlpha.replace(/'s$/i, '');
     const isChar = CHARACTER_NAMES.some(c => c.toLowerCase() === baseName.toLowerCase());
-    const safeSpoken = cleanAlpha.replace(/'/g, "\\'");
+    const safeSpoken = escapeInlineArg(cleanAlpha);
     let innerHtml = rawWord;
 
     if (isChar) {
       innerHtml = `<span class="char-name" onclick="event.stopPropagation(); speakWordOnly('${safeSpoken}', ${sentIdx}, ${wIdx})">${rawWord}</span>`;
     } else if (wordMeanMap[wIdx]) {
-      const safePhrase = wordMeanMap[wIdx].key.replace(/'/g, "\\'");
-      const safeMean = wordMeanMap[wIdx].mean.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      const safePhrase = escapeInlineArg(wordMeanMap[wIdx].key);
+      const safeMean = escapeInlineArg(wordMeanMap[wIdx].mean);
       innerHtml = `<span class="vocab-highlight" onclick="event.stopPropagation(); showWordPopup('${safePhrase}', '${safeMean}')">${rawWord}</span>`;
     } else if (safeSpoken) {
       innerHtml = `<span onclick="event.stopPropagation(); handleAnyWordClick('${safeSpoken}', ${sentIdx}, ${wIdx})">${rawWord}</span>`;
@@ -2183,13 +2328,15 @@ function speakWordOnly(word, sentIdx, wIdx) {
 
 function showWordPopup(word, meaning) {
   stopSpeech();
-  window.speechSynthesis.speak(createUtterance(word, 0.72));
-  notifyToast(`<strong>🔊 ${word}</strong> : ${meaning}`, 3200);
+  const rate = isChineseText_(word) ? 0.85 : 0.72;
+  window.speechSynthesis.speak(createUtterance(word, rate));
+  notifyToast(`<strong>🔊 ${word}</strong> : ${meaning}`, 3400);
 }
 
 function renderStory() {
   const story = getCurrentStory();
   if (!story) {
+    updatePinyinButtonVisibility_(false);
     document.getElementById('storyTitle').textContent = '등록된 아티클이 없습니다.';
     document.getElementById('storyMeta').textContent = '';
     document.getElementById('sentenceList').innerHTML = '';
@@ -2203,6 +2350,7 @@ function renderStory() {
   const lvObj = LEVELS.find(l => l.id === currentLevel);
   const isChildMode = currentLevel === 'lv1' || currentLevel === 'lv2';
   const lvData = story.levels[currentLevel] || story.levels.lv3;
+  const isZhStory = isChineseStory_(story, lvData);
   const hasAiAudio = !!(lvData && lvData.audio && lvData.audio.fileId);
   const isReadyLocal = hasAiAudio && (!!audioBlobCache[lvData.audio.fileId] || idbAudioSet.has(lvData.audio.fileId));
   const voiceTag = hasAiAudio && lvData.audio.voice ? ` (${lvData.audio.voice})` : '';
@@ -2210,53 +2358,71 @@ function renderStory() {
   document.getElementById('storyTitle').innerHTML = `${story.title} ${
     hasAiAudio
       ? `<span class="audio-badge ${isReadyLocal ? 'cached' : ''}" id="audioReadyBadge">${isReadyLocal ? '⚡ 즉시재생' : '🎧 AI 성우'}${voiceTag}</span>`
-      : ''
+      : (isZhStory ? `<span class="audio-badge cached">🇨🇳 표준 중국어 음성</span>` : '')
   }`;
-  document.getElementById('storyMeta').textContent = activeCategory === 'private'
-    ? `${story.date} · 🔒 나만의 A2~B1 묵상 아티클`
-    : `${story.date} · ${lvObj.title} (${lvObj.desc})`;
 
-  document.getElementById('legendBar').innerHTML = isChildMode
-    ? `
+  if (isZhStory) {
+    document.getElementById('storyMeta').textContent = `${story.date} · 🇨🇳 HSK 4~5급 실전 회화 중국어`;
+  } else if (activeCategory === 'private') {
+    document.getElementById('storyMeta').textContent = `${story.date} · ✝️ 나만의 A2~B1 묵상 아티클`;
+  } else {
+    document.getElementById('storyMeta').textContent = `${story.date} · ${lvObj.title} (${lvObj.desc})`;
+  }
+
+  if (isZhStory) {
+    document.getElementById('legendBar').innerHTML = `
+      <span class="legend-item"><span class="vocab-highlight">핵심표현</span> 터치 시 병음·뜻 & 발음</span>
+      <span class="legend-item">🔤 <strong>병음 숨기기</strong>: 한자만 보고 읽기 연습</span>
+      <span class="legend-item">🎤 <strong>문장 녹음</strong>: 전 문장 녹음 시 읽기 자동 완료</span>
+      ${isReviewMode ? '<span class="legend-item"><span class="review-chunk-slash">/</span> 관리자 검수용 끊어읽기</span>' : ''}
+    `;
+  } else if (isChildMode) {
+    document.getElementById('legendBar').innerHTML = `
       <span class="legend-item">🔤 <strong>단어별</strong>: 한 단어씩 읽기</span>
       <span class="legend-item">✂️ <strong>의미끊기</strong>: 의미 덩어리 읽기</span>
       <span class="legend-item">🎤 <strong>문장 녹음</strong>: 전 문장 녹음 시 읽기 자동 완료</span>
       <span class="legend-item"><span class="vocab-highlight">핵심단어</span> 터치 시 뜻</span>
       ${isReviewMode ? '<span class="legend-item"><span class="review-chunk-slash">/</span> 관리자 검수용 끊어읽기</span>' : ''}
-    `
-    : `
+    `;
+  } else {
+    document.getElementById('legendBar').innerHTML = `
       <span class="legend-item">🎧 <strong>전체 듣기</strong>: AI 성우 오디오 백그라운드 연속 재생</span>
       <span class="legend-item">🎤 <strong>문장 녹음</strong>: 전 문장 녹음 시 읽기 자동 완료</span>
       <span class="legend-item"><span class="vocab-highlight">핵심단어</span> 터치하면 뜻 & 발음</span>
       ${isReviewMode ? '<span class="legend-item"><span class="review-chunk-slash">/</span> 관리자 검수용 끊어읽기</span>' : ''}
     `;
+  }
 
   if (!lvData) {
+    updatePinyinButtonVisibility_(false);
     document.getElementById('sentenceList').innerHTML = '<div style="color:var(--muted);padding:12px;">이 난이도의 본문이 아직 생성 중입니다.</div>';
     return;
   }
 
-  renderSentenceCards(lvData, isChildMode);
+  renderSentenceCards(lvData, isChildMode, isZhStory);
 
   const vGrid = document.getElementById('vocabGrid');
   const vocabEntries = Object.entries(lvData.vocab || {});
-  vGrid.innerHTML = vocabEntries.map(([word, mean], vIdx) => `
-    <div class="vocab-item">
-      <div class="vocab-top-row">
-        <div class="vocab-word" onclick="speakText('${word.replace(/'/g, "\\'")}', 0.72)">🔊 ${word}</div>
-        <button class="mini-btn" onclick="toggleSingleVocabMean(${vIdx})">뜻 보기</button>
+  vGrid.innerHTML = vocabEntries.map(([word, mean], vIdx) => {
+    const vRate = isChineseText_(word) ? 0.85 : 0.72;
+    return `
+      <div class="vocab-item">
+        <div class="vocab-top-row">
+          <div class="vocab-word" onclick="speakText('${escapeInlineArg(word)}', ${vRate})">🔊 ${word}</div>
+          <button class="mini-btn" onclick="toggleSingleVocabMean(${vIdx})">뜻 보기</button>
+        </div>
+        <div class="vocab-mean ${showAllVocabMean ? '' : 'hidden'}" id="vocab-mean-${vIdx}">${mean}</div>
       </div>
-      <div class="vocab-mean ${showAllVocabMean ? '' : 'hidden'}" id="vocab-mean-${vIdx}">${mean}</div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 
   const pList = document.getElementById('phraseList');
   pList.innerHTML = (lvData.phrases || []).map((p, pIdx) => `
     <div class="phrase-item">
       <div class="phrase-top-row">
-        <div style="cursor:pointer;font-weight:700;" onclick="speakText('${p.en.replace(/'/g, "\\'")}')">🔊 ${p.en}</div>
+        <div style="cursor:pointer;font-weight:700;" onclick="speakText('${escapeInlineArg(p.en)}')">🔊 ${p.en}</div>
         <div style="display:flex;gap:4px;">
-          <button class="mini-btn" onclick="speakText('${p.en.replace(/'/g, "\\'")}')">🔊 듣기</button>
+          <button class="mini-btn" onclick="speakText('${escapeInlineArg(p.en)}')">🔊 듣기</button>
           <button class="mini-btn" onclick="toggleSinglePhraseKo(${pIdx})">한글해석</button>
         </div>
       </div>
@@ -2281,17 +2447,18 @@ function renderStory() {
   renderCompleteBar();
 }
 
-function renderSentenceCards(lvData, isChildMode) {
+function renderSentenceCards(lvData, isChildMode, isZhStory = false) {
   const sList = document.getElementById('sentenceList');
   sList.innerHTML = lvData.sentences.map((s, idx) => {
     const isRec = activeRecTarget && activeRecTarget.type === 'sent' && activeRecTarget.idx === idx;
     const hasAudio = !!sentRecordUrls[idx];
+    const displayNote = isZhStory ? stripPinyinFromNote_(s.note) : String(s.note || '').trim();
     return `
       <div class="sentence-card ${hasAudio ? 'rec-done' : ''}" id="sent-card-${idx}">
         <div class="sentence-top">
           <div class="sentence-en">${formatSentenceHtml(s, lvData.vocab, idx)}</div>
           <div class="sentence-actions">
-            ${isChildMode ? `
+            ${(isChildMode && !isZhStory) ? `
               <button class="mini-btn word-mode" onclick="playWordByWord(${idx})">🔤 단어별</button>
               <button class="mini-btn chunk-mode" onclick="playBySemanticChunks(${idx})">✂️ 의미끊기</button>
             ` : ''}
@@ -2305,7 +2472,7 @@ function renderSentenceCards(lvData, isChildMode) {
         </div>
         <div class="sentence-ko ${showAllKo ? '' : 'hidden'}" id="sent-ko-${idx}">
           <div>${s.ko}</div>
-          ${s.note ? `<div class="nuance-note">${s.note}</div>` : ''}
+          ${displayNote ? `<div class="nuance-note">${displayNote}</div>` : ''}
         </div>
       </div>
     `;
@@ -2336,7 +2503,7 @@ function toggleAllPhraseKo() {
   });
 }
 
-/* ==================== AI 성우 오디오 즉시 선로딩 + IndexedDB 캐시 + 재생 ==================== */
+/* ==================== AI 성우 오디오 선로딩 + IndexedDB 캐시 + 재생 ==================== */
 async function getAiAudioBlobUrl(fileId, isBackgroundPrefetch = false) {
   if (!fileId) return null;
   if (audioBlobCache[fileId]) return audioBlobCache[fileId];
@@ -2416,7 +2583,6 @@ async function getAiAudioBlobUrl(fileId, isBackgroundPrefetch = false) {
   return fetchTask;
 }
 
-// 현재 화면 회차 오디오를 즉시(0ms) 선로딩하고, 아동 모드면 인접 레벨도 함께 미리 받기
 function prefetchCurrentStoryAudio() {
   const story = getCurrentStory();
   if (!story) return;
@@ -2485,7 +2651,7 @@ function setupMediaSessionForAudio(titleText, voiceName) {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: titleText || '데일리 영어 리딩 클럽',
       artist: voiceName ? `AI 성우 (${voiceName})` : '데일리 영어 리딩 클럽',
-      album: activeCategory === 'private' ? '나만의 묵상 아티클' : '가족 영어 리딩'
+      album: activeCategory === 'private' ? '나만의 학습 아티클' : '가족 영어 리딩'
     });
     navigator.mediaSession.playbackState = 'playing';
     navigator.mediaSession.setActionHandler('play', () => {
@@ -2652,11 +2818,23 @@ window.speechSynthesis.onvoiceschanged = () => {
 };
 
 function createUtterance(text, customRate) {
-  const spokenText = normalizePronunciation(text);
+  const isZh = isChineseText_(text);
+  const spokenText = isZh ? String(text || '').trim() : normalizePronunciation(text);
   const u = new SpeechSynthesisUtterance(spokenText);
-  const chosen = getSelectedVoiceObject();
-  if (chosen) u.voice = chosen;
-  u.lang = 'en-US';
+
+  if (isZh) {
+    u.lang = 'zh-CN';
+    const voices = window.speechSynthesis.getVoices();
+    const zhVoice = voices.find(v => v.lang === 'zh-CN' && /Tingting|Xiaoxiao|Google|Natural|Microsoft/i.test(v.name))
+      || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('zh-cn'))
+      || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('zh'));
+    if (zhVoice) u.voice = zhVoice;
+  } else {
+    const chosen = getSelectedVoiceObject();
+    if (chosen) u.voice = chosen;
+    u.lang = 'en-US';
+  }
+
   u.rate = customRate || speechRate;
   u.pitch = 1.0;
   return u;
@@ -2779,12 +2957,21 @@ async function playBySemanticChunks(sentIdx) {
   }
 }
 
-/* ==================== 스피킹 단어 터치 & 통합 녹음 로직 ==================== */
+/* ==================== 스피킹 단어·한자 터치 & 통합 녹음 로직 ==================== */
 function formatSpeakingWordsHtml(sentenceEn, spIdx) {
-  const tokens = String(sentenceEn || '').split(/\s+/);
+  const raw = String(sentenceEn || '');
+  if (isChineseText_(raw)) {
+    return Array.from(raw).map((ch, idx) => {
+      if (!/[\u4e00-\u9fff]/.test(ch)) return ch;
+      const safeCh = escapeInlineArg(ch);
+      return `<span class="speak-word" id="sw-${spIdx}-${idx}" onclick="event.stopPropagation(); speakSingleSlowWord('${safeCh}', ${spIdx}, ${idx})">${ch}</span>`;
+    }).join('');
+  }
+
+  const tokens = raw.split(/\s+/);
   return tokens.map((rawWord, wIdx) => {
     const cleanAlpha = rawWord.replace(/[^a-zA-Z']/g, '');
-    const safeSpoken = cleanAlpha.replace(/'/g, "\\'");
+    const safeSpoken = escapeInlineArg(cleanAlpha);
     if (!safeSpoken) return rawWord;
     return `<span class="speak-word" id="sw-${spIdx}-${wIdx}" onclick="event.stopPropagation(); speakSingleSlowWord('${safeSpoken}', ${spIdx}, ${wIdx})">${rawWord}</span>`;
   }).join(' ');
@@ -2794,7 +2981,8 @@ function speakSingleSlowWord(word, spIdx, wIdx) {
   stopSpeech();
   const el = document.getElementById(`sw-${spIdx}-${wIdx}`);
   if (el) el.classList.add('active-speak-word');
-  const u = createUtterance(word, 0.68);
+  const rate = isChineseText_(word) ? 0.8 : 0.68;
+  const u = createUtterance(word, rate);
   u.onend = () => {
     if (el) el.classList.remove('active-speak-word');
   };
@@ -2809,13 +2997,13 @@ function renderSpeakingList(speakingArr, isChildMode) {
   spList.innerHTML = speakingArr.map((sp, idx) => {
     const isRec = activeRecTarget && activeRecTarget.type === 'speak' && activeRecTarget.idx === idx;
     const hasAudio = !!speakRecordUrls[idx];
-    const listenRate = isChildMode ? 0.68 : 0.85;
+    const listenRate = isChineseText_(sp.en) ? 0.85 : (isChildMode ? 0.68 : 0.85);
     return `
       <div class="speak-item ${hasAudio ? 'rec-done' : ''}">
         <div class="speak-sentence">${formatSpeakingWordsHtml(sp.en, idx)}</div>
         <div class="speak-ko">${sp.ko}</div>
         <div class="speak-btns">
-          <button class="btn" onclick="speakText('${sp.en.replace(/'/g, "\\'")}', ${listenRate})">
+          <button class="btn" onclick="speakText('${escapeInlineArg(sp.en)}', ${listenRate})">
             🐢 천천히 듣기
           </button>
           <button class="btn btn-rec ${isRec ? 'recording' : ''}" onclick="toggleRecord('speak', ${idx})">
@@ -2833,6 +3021,7 @@ async function toggleRecord(type, idx) {
   if (!story) return;
   const lvData = story.levels[currentLevel] || story.levels.lv3;
   const isChildMode = currentLevel === 'lv1' || currentLevel === 'lv2';
+  const isZhStory = isChineseStory_(story, lvData);
 
   if (activeRecorder && activeRecorder.state === 'recording') {
     activeRecorder.stop();
@@ -2870,13 +3059,13 @@ async function toggleRecord(type, idx) {
         }
       }
 
-      renderSentenceCards(lvData, isChildMode);
+      renderSentenceCards(lvData, isChildMode, isZhStory);
       renderSpeakingList(lvData.speaking || [], isChildMode);
       checkAutoCompletion();
     };
 
     recorder.start();
-    renderSentenceCards(lvData, isChildMode);
+    renderSentenceCards(lvData, isChildMode, isZhStory);
     renderSpeakingList(lvData.speaking || [], isChildMode);
   } catch (err) {
     alert('마이크 권한을 허용해 주셔야 녹음 기능을 사용할 수 있습니다.');
@@ -3230,7 +3419,7 @@ function renderReviewList() {
 function renderStoryEditor(story) {
   const area = document.getElementById('reviewEditorArea');
   const levels = ['lv1', 'lv2', 'lv3'];
-  const levelNames = { lv1: 'Lv.1 기초', lv2: 'Lv.2 중급', lv3: 'Lv.3 원서형 / 묵상' };
+  const levelNames = { lv1: 'Lv.1 기초', lv2: 'Lv.2 중급', lv3: 'Lv.3 원서형 / 묵상 / 중국어' };
 
   let html = `
     <div style="margin-bottom:12px;">
@@ -3250,7 +3439,7 @@ function renderStoryEditor(story) {
       const chunksPreview = getSentenceChunks(s).map(c => words.slice(c.start, c.end + 1).join(' ')).join(' / ');
       html += `
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-bottom:6px;">
-          <input data-lv="${lv}" data-idx="${sIdx}" data-field="en" value="${s.en.replace(/"/g, '&quot;')}" class="input-field" style="padding:5px 7px;font-size:12px;" title="영어 원문">
+          <input data-lv="${lv}" data-idx="${sIdx}" data-field="en" value="${s.en.replace(/"/g, '&quot;')}" class="input-field" style="padding:5px 7px;font-size:12px;" title="원문">
           <input data-lv="${lv}" data-idx="${sIdx}" data-field="chunks" value="${chunksPreview.replace(/"/g, '&quot;')}" class="input-field" style="padding:5px 7px;font-size:12px;background:#fffbeb;font-weight:700;" title="끊어읽기 단위 (/ 구분)">
           <input data-lv="${lv}" data-idx="${sIdx}" data-field="ko" value="${s.ko.replace(/"/g, '&quot;')}" class="input-field" style="padding:5px 7px;font-size:12px;" title="한글 해석">
         </div>
