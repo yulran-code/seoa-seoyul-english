@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>데일리 영어 리딩 클럽</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)">
+  <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossorigin>
+  <link href="[https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap](https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap)" rel="stylesheet">
   <style>
     :root {
       --bg: #f8fafc;
@@ -493,7 +493,14 @@
       width: 100%;
       word-break: keep-all;
     }
-    /* 중국어 문장별 병음 줄 & 일괄 숨김 토글 */
+    /* 중국어 본문 폰트 및 병음 스타일 */
+    .zh-text {
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      font-size: 17px;
+      font-weight: 500;
+      line-height: 1.85;
+      letter-spacing: 0.02em;
+    }
     .zh-pinyin-line {
       font-size: 0.88em;
       color: #4f46e5;
@@ -502,16 +509,6 @@
       margin-top: 4px;
       line-height: 1.45;
       letter-spacing: 0.01em;
-    }
-    .zh-text {
-      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-      font-size: 17px;
-      font-weight: 500;
-      line-height: 1.85;
-      letter-spacing: 0.02em;
-    }
-    body.hide-pinyin .zh-pinyin-line {
-      display: none;
     }
     .word-token {
       display: inline-block;
@@ -575,6 +572,11 @@
       white-space: nowrap;
     }
     .mini-btn:hover { background: #e2e8f0; }
+    .mini-btn.pinyin-mode {
+      background: #eef2ff;
+      border-color: #c5cae9;
+      color: #3949ab;
+    }
     .mini-btn.word-mode {
       background: #f0fdf4;
       border-color: #86efac;
@@ -886,7 +888,7 @@
             <button class="btn" onclick="stopSpeech()">⏹ 정지</button>
             <button class="btn" onclick="cycleSpeed()" id="speedBtn">속도 1.0x</button>
             <button class="btn" onclick="toggleAllKo()" id="allKoBtn">🇰🇷 전체 해석 보기</button>
-            <button class="btn btn-pinyin" id="btnTogglePinyin" onclick="togglePinyin()" style="display:none;">🔤 병음 숨기기</button>
+            <button class="btn btn-pinyin" id="btnTogglePinyin" onclick="togglePinyin()" style="display:none;">🙈 전체 병음 숨기기</button>
           </div>
         </div>
 
@@ -1028,9 +1030,9 @@
   <div class="modal-box">
     <h3 style="margin-top:0;">⚙️ 앱 및 원어민 음성 설정</h3>
     <p style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">1. 구글 시트 웹앱 주소(<code>.../exec</code>)</p>
-    <input id="gasUrlInput" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
+    <input id="gasUrlInput" class="input-field" placeholder="[https://script.google.com/macros/s/.../exec](https://script.google.com/macros/s/.../exec)" />
 
-    <p style="font-size:12.5px;color:var(--muted);margin:14px 0 6px;">2. 영어 단어/청크 보조 읽기용 기기 음성 선택 (본문 전체·문장 듣기는 AI 성우 오디오, 중국어는 표준 중국어 음성 자동 사용)</p>
+    <p style="font-size:12.5px;color:var(--muted);margin:14px 0 6px;">2. 영어 단어/청크 보조 읽기용 기기 음성 선택 (본문 전체·문장 듣기는 AI 성우 오디오 자동 사용)</p>
     <div style="display:flex;gap:6px;">
       <select id="voiceSelect" class="input-field" style="flex:1;"></select>
       <button class="btn" type="button" onclick="previewSelectedVoice()">🔊 미리듣기</button>
@@ -1063,7 +1065,7 @@
 </div>
 
 <script>
-const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycby7pqe1UeemP6U6QNUacfO65hF-7g93Eh9aj1N-Rjis1WECHgAgYGQF3aWiB4Ocm9Ye6A/exec";
+const DEFAULT_GAS_URL = "[https://script.google.com/macros/s/AKfycby7pqe1UeemP6U6QNUacfO65hF-7g93Eh9aj1N-Rjis1WECHgAgYGQF3aWiB4Ocm9Ye6A/exec](https://script.google.com/macros/s/AKfycby7pqe1UeemP6U6QNUacfO65hF-7g93Eh9aj1N-Rjis1WECHgAgYGQF3aWiB4Ocm9Ye6A/exec)";
 
 const DEFAULT_USERS = [
   { id: 'seoa', name: '서아', pin: '3333', defaultLevel: 'lv1' },
@@ -1121,6 +1123,7 @@ let redemptionsList = [];
 let sheetDictionaryMap = {};
 
 let showAllKo = false;
+let showAllPinyin = localStorage.getItem('show_all_pinyin') !== '0';
 let showAllVocabMean = false;
 let showAllPhraseKo = false;
 let speechRate = 1.0;
@@ -1185,7 +1188,7 @@ function notifyToast(htmlMsg, durationMs = 3800) {
   window._toastTimer = setTimeout(() => toast.classList.add('hidden'), durationMs);
 }
 
-/* ==================== 중국어 판별 및 병음 토글 ==================== */
+/* ==================== 중국어 판별 및 전체/문장별 병음 토글 ==================== */
 function isChineseText_(text) {
   return /[\u4e00-\u9fff]/.test(String(text || ''));
 }
@@ -1206,25 +1209,31 @@ function extractPinyinFromNote_(noteText) {
 
 function stripPinyinFromNote_(noteText) {
   const raw = String(noteText || '').trim();
-  const cleaned = raw.replace(/^🗣️\s*\[[^\]]+\]\s*/i, '').trim();
-  return cleaned;
+  return raw.replace(/^🗣️\s*\[[^\]]+\]\s*/i, '').trim();
 }
 
 function updatePinyinButtonVisibility_(isChinese) {
   const btn = document.getElementById('btnTogglePinyin');
   if (!btn) return;
   btn.style.display = isChinese ? 'inline-flex' : 'none';
-  const isHidden = document.body.classList.contains('hide-pinyin');
-  btn.textContent = isHidden ? '🔤 병음 보기' : '🔤 병음 숨기기';
+  btn.textContent = showAllPinyin ? '🙈 전체 병음 숨기기' : '🔤 전체 병음 보기';
 }
 
 function togglePinyin() {
-  const isHidden = document.body.classList.toggle('hide-pinyin');
-  localStorage.setItem('hide_pinyin', isHidden ? '1' : '0');
+  showAllPinyin = !showAllPinyin;
+  localStorage.setItem('show_all_pinyin', showAllPinyin ? '1' : '0');
   const btn = document.getElementById('btnTogglePinyin');
   if (btn) {
-    btn.textContent = isHidden ? '🔤 병음 보기' : '🔤 병음 숨기기';
+    btn.textContent = showAllPinyin ? '🙈 전체 병음 숨기기' : '🔤 전체 병음 보기';
   }
+  document.querySelectorAll('.zh-pinyin-line').forEach(el => {
+    el.classList.toggle('hidden', !showAllPinyin);
+  });
+}
+
+function toggleSinglePinyin(idx) {
+  const el = document.getElementById(`sent-pinyin-${idx}`);
+  if (el) el.classList.toggle('hidden');
 }
 
 function speakBrowserTts_(text, customRate) {
@@ -1364,10 +1373,6 @@ function applyPayloadToState(data) {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-  if (localStorage.getItem('hide_pinyin') === '1') {
-    document.body.classList.add('hide-pinyin');
-  }
-
   initCloudMp3PlayerEvents();
   openAudioIdb();
 
@@ -1985,7 +1990,6 @@ function getSentenceChunks(sentenceObj) {
   return chunks;
 }
 
-// 불규칙 동사 변형 -> 기본형(원형) 매핑
 const IRREGULAR_VERB_MAP = {
   "went": "go", "gone": "go", "goes": "go",
   "came": "come", "comes": "come",
@@ -2025,7 +2029,6 @@ const IRREGULAR_VERB_MAP = {
   "was": "be", "were": "be", "been": "be", "am": "be", "is": "be", "are": "be"
 };
 
-// 초등 기초~일상 회화 내장 미니 사전
 const BUILTIN_MINI_DICT = {
   "look": "보다, 바라보다", "find": "찾다, 발견하다", "open": "열다, 열린",
   "close": "닫다, 가까운", "run": "달리다, 뛰다", "jump": "점프하다, 뛰다",
@@ -2188,7 +2191,7 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
   const rawText = String(sentenceObj.en || '');
   const chunks = getSentenceChunks(sentenceObj);
 
-  // [중국어 문장 전용 렌더링] 핵심 어휘 덩어리 매칭 + 한자 클릭 발음 + 문장별 병음 줄
+  // [중국어 문장 전용 렌더링] 핵심 어휘 덩어리 매칭 + 한자 클릭 발음 + 개별 토글 가능한 병음 줄
   if (isChineseText_(rawText)) {
     updatePinyinButtonVisibility_(true);
 
@@ -2260,7 +2263,9 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
     }
 
     const pinyinText = extractPinyinFromNote_(sentenceObj.note);
-    const pinyinHtml = pinyinText ? `<div class="zh-pinyin-line">${pinyinText}</div>` : '';
+    const pinyinHtml = pinyinText
+      ? `<div class="zh-pinyin-line ${showAllPinyin ? '' : 'hidden'}" id="sent-pinyin-${sentIdx}">${pinyinText}</div>`
+      : '';
     return `<div class="zh-text">${htmlParts.join('')}</div>${pinyinHtml}`;
   }
 
@@ -2380,9 +2385,13 @@ function renderStory() {
   }
 
   if (isZhStory) {
+    const audioLegend = hasAiAudio
+      ? `🎧 <strong>전체 듣기</strong>: AI 성우 (${lvData.audio.voice || 'Aoede'}) 연속 재생`
+      : `🇨🇳 <strong>전체 듣기</strong>: 표준 중국어 음성 재생`;
     document.getElementById('legendBar').innerHTML = `
+      <span class="legend-item">${audioLegend}</span>
       <span class="legend-item"><span class="vocab-highlight">핵심표현</span> 터치 시 병음·뜻 & 발음</span>
-      <span class="legend-item">🔤 <strong>병음 숨기기</strong>: 한자만 보고 읽기 연습</span>
+      <span class="legend-item">🔤 <strong>병음</strong>: 전체/문장별 병음 켜고 끄기</span>
       <span class="legend-item">🎤 <strong>문장 녹음</strong>: 전 문장 녹음 시 읽기 자동 완료</span>
       ${isReviewMode ? '<span class="legend-item"><span class="review-chunk-slash">/</span> 관리자 검수용 끊어읽기</span>' : ''}
     `;
@@ -2477,6 +2486,7 @@ function renderSentenceCards(lvData, isChildMode, isZhStory = false) {
               ${isRec ? '⏹ 중지' : (hasAudio ? '✅ 재녹음' : '🎤 녹음')}
             </button>
             ${hasAudio ? `<button class="mini-btn rec-done-btn" onclick="playMyRecording('sent', ${idx})">▶️ 내발음</button>` : ''}
+            ${isZhStory ? `<button class="mini-btn pinyin-mode" onclick="toggleSinglePinyin(${idx})">병음</button>` : ''}
             <button class="mini-btn" onclick="toggleSingleKo(${idx})">해석</button>
           </div>
         </div>
