@@ -2272,6 +2272,9 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
   // [영어 문장 렌더링]
   updatePinyinButtonVisibility_(false);
 
+  const storyObj = getCurrentStory();
+  const isConanStory = String(storyObj?.series || '').toLowerCase() === 'conan';
+
   const rawWords = rawText.split(/\s+/);
   const cleanWords = rawWords.map(w => w.toLowerCase().replace(/[^a-z']/g, ''));
   const vocabEntries = vocabObj ? Object.entries(vocabObj).sort((a, b) => b[0].length - a[0].length) : [];
@@ -2283,6 +2286,7 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
     for (const [vKey, vMean] of vocabEntries) {
       const keyParts = vKey.trim().toLowerCase().split(/\s+/);
       if (keyParts.length > 1 && i + keyParts.length <= rawWords.length) {
+        // 1) 연속된 숙어/구동사 매칭 (예: took out, look around)
         let allMatch = true;
         for (let k = 0; k < keyParts.length; k++) {
           const cands = getStemCandidates(cleanWords[i + k]);
@@ -2297,6 +2301,25 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
           }
           break;
         }
+
+        // 2) 목적어가 중간에 끼어든 분리형 구동사 매칭 (예: turn on -> turned it on, put up -> put the toys up)
+        if (keyParts.length === 2 && getStemCandidates(cleanWords[i]).includes(keyParts[0])) {
+          let sepTargetIdx = -1;
+          for (let gap = 1; gap <= 3; gap++) {
+            const targetIdx = i + 1 + gap;
+            if (targetIdx >= rawWords.length) break;
+            if (/[.!?;,]$/.test(rawWords[targetIdx - 1])) break;
+            if (!wordMeanMap[targetIdx] && getStemCandidates(cleanWords[targetIdx]).includes(keyParts[1])) {
+              sepTargetIdx = targetIdx;
+              break;
+            }
+          }
+          if (sepTargetIdx !== -1) {
+            wordMeanMap[i] = { key: vKey, mean: vMean };
+            wordMeanMap[sepTargetIdx] = { key: vKey, mean: vMean };
+            break;
+          }
+        }
       } else if (keyParts.length === 1) {
         const cands = getStemCandidates(cleanWords[i]);
         if (cands.includes(keyParts[0])) {
@@ -2310,7 +2333,8 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
   return rawWords.map((rawWord, wIdx) => {
     const cleanAlpha = rawWord.replace(/[^a-zA-Z']/g, '');
     const baseName = cleanAlpha.replace(/'s$/i, '');
-    const isChar = CHARACTER_NAMES.some(c => c.toLowerCase() === baseName.toLowerCase());
+    // 대소문자 정확 일치 + 'Ran'은 코난 에피소드일 때만 인물 이름으로 처리
+    const isChar = CHARACTER_NAMES.includes(baseName) && (baseName !== 'Ran' || isConanStory);
     const safeSpoken = escapeInlineArg(cleanAlpha);
     let innerHtml = rawWord;
 
