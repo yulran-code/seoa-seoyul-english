@@ -761,6 +761,12 @@
       cursor: pointer;
       transition: all 0.12s;
     }
+    /* 추가: 중국어 따라 말하기 한자 사이 좌우 여백 제거 */
+    .speak-word.zh-char,
+    .zh-text .speak-word {
+      padding: 1px 0;
+      border-radius: 3px;
+    }
     .speak-word:hover {
       background: #e0f2fe;
       color: #0369a1;
@@ -3016,11 +3022,12 @@ async function playBySemanticChunks(sentIdx) {
 function formatSpeakingWordsHtml(sentenceEn, spIdx) {
   const raw = String(sentenceEn || '');
   if (isChineseText_(raw)) {
-    return Array.from(raw).map((ch, idx) => {
+    const inner = Array.from(raw).map((ch, idx) => {
       if (!/[\u4e00-\u9fff]/.test(ch)) return ch;
       const safeCh = escapeInlineArg(ch);
-      return `<span class="speak-word" id="sw-${spIdx}-${idx}" onclick="event.stopPropagation(); speakSingleSlowWord('${safeCh}', ${spIdx}, ${idx})">${ch}</span>`;
+      return `<span class="speak-word zh-char" id="sw-${spIdx}-${idx}" onclick="event.stopPropagation(); speakSingleSlowWord('${safeCh}', ${spIdx}, ${idx})">${ch}</span>`;
     }).join('');
+    return `<span class="zh-text">${inner}</span>`;
   }
 
   const tokens = raw.split(/\s+/);
@@ -3031,7 +3038,6 @@ function formatSpeakingWordsHtml(sentenceEn, spIdx) {
     return `<span class="speak-word" id="sw-${spIdx}-${wIdx}" onclick="event.stopPropagation(); speakSingleSlowWord('${safeSpoken}', ${spIdx}, ${wIdx})">${rawWord}</span>`;
   }).join(' ');
 }
-
 function speakSingleSlowWord(word, spIdx, wIdx) {
   stopSpeech();
   const el = document.getElementById(`sw-${spIdx}-${wIdx}`);
