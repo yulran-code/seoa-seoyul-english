@@ -3055,7 +3055,7 @@ function renderSpeakingList(speakingArr, isChildMode) {
     const listenRate = isChineseText_(sp.en) ? 0.85 : (isChildMode ? 0.68 : 0.85);
     return `
       <div class="speak-item ${hasAudio ? 'rec-done' : ''}">
-        <div class="speak-sentence">${formatSpeakingWordsHtml(sp.en, idx)}</div>
+        <div class="speak-sentence ${isChineseText_(sp.en) ? 'zh-speak' : ''}">${formatSpeakingWordsHtml(sp.en, idx)}</div>
         <div class="speak-ko">${sp.ko}</div>
         <div class="speak-btns">
           <button class="btn" onclick="speakText('${escapeInlineArg(sp.en)}', ${listenRate})">
