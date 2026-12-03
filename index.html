@@ -496,10 +496,21 @@
     /* 중국어 본문 폰트 및 병음 스타일 */
     .zh-text {
       font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-      font-size: 17px;
+      font-size: 17.5px;
       font-weight: 500;
       line-height: 1.85;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.01em;
+      word-break: normal;
+    }
+    /* 중국어 개별 한자 사이 과도한 좌우 여백 제거 */
+    .zh-text .word-token,
+    .zh-speak .speak-word {
+      padding: 1px 0;
+      border-radius: 3px;
+    }
+    .zh-text .vocab-highlight {
+      margin: 0 2px;
+      padding: 1px 5px;
     }
     .zh-pinyin-line {
       font-size: 0.88em;
