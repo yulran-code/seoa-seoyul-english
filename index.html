@@ -906,6 +906,7 @@
             <button class="btn" onclick="cycleSpeed()" id="speedBtn">속도 1.0x</button>
             <button class="btn" onclick="toggleAllKo()" id="allKoBtn">🇰🇷 전체 해석 보기</button>
             <button class="btn btn-pinyin" id="btnTogglePinyin" onclick="togglePinyin()" style="display:none;">🙈 전체 병음 숨기기</button>
+            <button class="btn" onclick="copyAllSentences()" id="copyAllBtn">📋 전체 복사</button>
           </div>
         </div>
 
@@ -2529,6 +2530,7 @@ function renderSentenceCards(lvData, isChildMode, isZhStory = false) {
             ${hasAudio ? `<button class="mini-btn rec-done-btn" onclick="playMyRecording('sent', ${idx})">▶️ 내발음</button>` : ''}
             ${isZhStory ? `<button class="mini-btn pinyin-mode" onclick="toggleSinglePinyin(${idx})">병음</button>` : ''}
             <button class="mini-btn" onclick="toggleSingleKo(${idx})">해석</button>
+            <button class="mini-btn" onclick="copySingleSentence(${idx})">📋 복사</button>
           </div>
         </div>
         <div class="sentence-ko ${showAllKo ? '' : 'hidden'}" id="sent-ko-${idx}">
@@ -3283,6 +3285,46 @@ function toggleAllKo() {
     el.classList.toggle('hidden', !showAllKo);
   });
 }
+
+async function copyTextToClipboard_(text, successMsg) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(clean);
+    } else {
+      throw new Error('fallback');
+    }
+  } catch (_) {
+    const ta = document.createElement('textarea');
+    ta.value = clean;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  }
+  notifyToast(successMsg, 2200);
+}
+
+function copySingleSentence(idx) {
+  const story = getCurrentStory();
+  if (!story) return;
+  const lvData = story.levels[currentLevel] || story.levels.lv3;
+  const s = lvData?.sentences?.[idx];
+  if (!s) return;
+  copyTextToClipboard_(s.en, '📋 문장이 클립보드에 복사되었습니다.');
+}
+
+function copyAllSentences() {
+  const story = getCurrentStory();
+  if (!story) return;
+  const lvData = story.levels[currentLevel] || story.levels.lv3;
+  if (!lvData || !Array.isArray(lvData.sentences) || !lvData.sentences.length) return;
+  const fullText = lvData.sentences.map(s => String(s.en || '').trim()).filter(Boolean).join('\n');
+  copyTextToClipboard_(fullText, `📋 전체 ${lvData.sentences.length}문장이 복사되었습니다.`);
+}  
 
 function speakText(text, customRate) {
   stopSpeech();
