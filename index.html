@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>데일리 영어 리딩 클럽</title>
-  <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)">
-  <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossorigin>
-  <link href="[https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap](https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap)" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg: #f8fafc;
@@ -761,7 +761,6 @@
       cursor: pointer;
       transition: all 0.12s;
     }
-    /* 추가: 중국어 따라 말하기 한자 사이 좌우 여백 제거 */
     .speak-word.zh-char,
     .zh-text .speak-word {
       padding: 1px 0;
@@ -1048,7 +1047,7 @@
   <div class="modal-box">
     <h3 style="margin-top:0;">⚙️ 앱 및 원어민 음성 설정</h3>
     <p style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">1. 구글 시트 웹앱 주소(<code>.../exec</code>)</p>
-    <input id="gasUrlInput" class="input-field" placeholder="[https://script.google.com/macros/s/.../exec](https://script.google.com/macros/s/.../exec)" />
+    <input id="gasUrlInput" class="input-field" placeholder="https://script.google.com/macros/s/.../exec" />
 
     <p style="font-size:12.5px;color:var(--muted);margin:14px 0 6px;">2. 영어 단어/청크 보조 읽기용 기기 음성 선택 (본문 전체·문장 듣기는 AI 성우 오디오 자동 사용)</p>
     <div style="display:flex;gap:6px;">
@@ -1083,7 +1082,7 @@
 </div>
 
 <script>
-const DEFAULT_GAS_URL = "[https://script.google.com/macros/s/AKfycby7pqe1UeemP6U6QNUacfO65hF-7g93Eh9aj1N-Rjis1WECHgAgYGQF3aWiB4Ocm9Ye6A/exec](https://script.google.com/macros/s/AKfycby7pqe1UeemP6U6QNUacfO65hF-7g93Eh9aj1N-Rjis1WECHgAgYGQF3aWiB4Ocm9Ye6A/exec)";
+const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycby7pqe1UeemP6U6QNUacfO65hF-7g93Eh9aj1N-Rjis1WECHgAgYGQF3aWiB4Ocm9Ye6A/exec";
 
 const DEFAULT_USERS = [
   { id: 'seoa', name: '서아', pin: '3333', defaultLevel: 'lv1' },
@@ -1164,7 +1163,9 @@ let speakRecordUrls = {};
 let quizSolvedMap = {};
 
 function getGasUrl() {
-  return localStorage.getItem('gas_web_app_url') || DEFAULT_GAS_URL;
+  const raw = (localStorage.getItem('gas_web_app_url') || DEFAULT_GAS_URL).trim();
+  const mdMatch = raw.match(/^\[([^\]]+)\]\([^)]+\)$/);
+  return mdMatch ? mdMatch[1].trim() : raw;
 }
 
 function getTodayKstStr() {
@@ -1453,6 +1454,11 @@ async function syncFromSheetBackground() {
       badge.textContent = '✅ 동기화됨';
       badge.classList.add('ok');
 
+      const loginErr = document.getElementById('loginErrorMsg');
+      if (loginErr && loginErr.textContent.includes('구글 시트')) {
+        loginErr.textContent = '';
+      }
+
       if (prevSignature !== nextSignature) {
         renderLoginChoices();
         updateAuthView();
@@ -1460,8 +1466,12 @@ async function syncFromSheetBackground() {
         prefetchCurrentStoryAudio();
       }
     }
-  } catch (_) {
-    badge.textContent = '⚡ 캐시 사용 중';
+  } catch (err) {
+    badge.textContent = '⚠️ 시트 연결 실패';
+    const loginErr = document.getElementById('loginErrorMsg');
+    if (loginErr && !currentUser) {
+      loginErr.textContent = '⚠️ 구글 시트와 연결되지 않아 추가된 사용자 목록을 불러오지 못했습니다. 태블릿 브라우저 차단(Family Link) 또는 ⚙️ 웹앱 주소를 확인해 주세요.';
+    }
   }
 }
 
@@ -1597,6 +1607,7 @@ function logoutUser() {
   currentStoryIdx = 0;
   localStorage.removeItem('logged_in_user');
   resetSessionTrackers();
+  renderLoginChoices();
   updateAuthView();
 }
 
@@ -2304,7 +2315,6 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
     for (const [vKey, vMean] of vocabEntries) {
       const keyParts = vKey.trim().toLowerCase().split(/\s+/);
       if (keyParts.length > 1 && i + keyParts.length <= rawWords.length) {
-        // 1) 연속된 숙어/구동사 매칭 (예: took out, look around)
         let allMatch = true;
         for (let k = 0; k < keyParts.length; k++) {
           const cands = getStemCandidates(cleanWords[i + k]);
@@ -2320,7 +2330,6 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
           break;
         }
 
-        // 2) 목적어가 중간에 끼어든 분리형 구동사 매칭 (예: turn on -> turned it on, put up -> put the toys up)
         if (keyParts.length === 2 && getStemCandidates(cleanWords[i]).includes(keyParts[0])) {
           let sepTargetIdx = -1;
           for (let gap = 1; gap <= 3; gap++) {
@@ -2351,7 +2360,6 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
   return rawWords.map((rawWord, wIdx) => {
     const cleanAlpha = rawWord.replace(/[^a-zA-Z']/g, '');
     const baseName = cleanAlpha.replace(/'s$/i, '');
-    // 대소문자 정확 일치 + 'Ran'은 코난 에피소드일 때만 인물 이름으로 처리
     const isChar = CHARACTER_NAMES.includes(baseName) && (baseName !== 'Ran' || isConanStory);
     const safeSpoken = escapeInlineArg(cleanAlpha);
     let innerHtml = rawWord;
@@ -2757,11 +2765,8 @@ async function playAllSentences() {
         await player.play();
         return;
       } catch (err) {
-        badge.textContent = '⚠️ 시트 연결 실패';
-    const loginErr = document.getElementById('loginErrorMsg');
-    if (loginErr && !currentUser) {
-      loginErr.textContent = '⚠️ 구글 시트와 연결되지 않았습니다. 우측 상단 ⚙️ 웹앱 주소 또는 태블릿 차단 설정(script.google.com)을 확인해 주세요.';
-    }
+        console.error('오디오 재생 실패:', err);
+      }
     }
   }
 
@@ -3043,6 +3048,7 @@ function formatSpeakingWordsHtml(sentenceEn, spIdx) {
     return `<span class="speak-word" id="sw-${spIdx}-${wIdx}" onclick="event.stopPropagation(); speakSingleSlowWord('${safeSpoken}', ${spIdx}, ${wIdx})">${rawWord}</span>`;
   }).join(' ');
 }
+
 function speakSingleSlowWord(word, spIdx, wIdx) {
   stopSpeech();
   const el = document.getElementById(`sw-${spIdx}-${wIdx}`);
@@ -3276,7 +3282,7 @@ function markStepDone(step) {
   renderProgressBoard();
 }
 
-/* ==================== 기타 오디오 & 해석 토글 ==================== */
+/* ==================== 기타 오디오 & 해석 & 복사 토글 ==================== */
 function toggleSingleKo(idx) {
   document.getElementById(`sent-ko-${idx}`).classList.toggle('hidden');
 }
@@ -3327,7 +3333,7 @@ function copyAllSentences() {
   if (!lvData || !Array.isArray(lvData.sentences) || !lvData.sentences.length) return;
   const fullText = lvData.sentences.map(s => String(s.en || '').trim()).filter(Boolean).join('\n');
   copyTextToClipboard_(fullText, `📋 전체 ${lvData.sentences.length}문장이 복사되었습니다.`);
-}  
+}
 
 function speakText(text, customRate) {
   stopSpeech();
