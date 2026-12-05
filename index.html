@@ -2757,8 +2757,11 @@ async function playAllSentences() {
         await player.play();
         return;
       } catch (err) {
-        console.error('오디오 재생 실패:', err);
-      }
+        badge.textContent = '⚠️ 시트 연결 실패';
+    const loginErr = document.getElementById('loginErrorMsg');
+    if (loginErr && !currentUser) {
+      loginErr.textContent = '⚠️ 구글 시트와 연결되지 않았습니다. 우측 상단 ⚙️ 웹앱 주소 또는 태블릿 차단 설정(script.google.com)을 확인해 주세요.';
+    }
     }
   }
 
