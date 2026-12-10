@@ -2551,6 +2551,9 @@ function renderStory() {
   const isChildMode = currentLevel === 'lv1' || currentLevel === 'lv2';
   const lvData = story.levels[currentLevel] || story.levels.lv3;
   const isZhStory = isChineseStory_(story, lvData);
+  const isMomPrivate = isZhStory || activeCategory === 'private' || (story.owner && story.owner !== 'public');
+  const copyAllBtn = document.getElementById('copyAllBtn');
+  if (copyAllBtn) copyAllBtn.style.display = isMomPrivate ? 'inline-flex' : 'none';
   const hasAiAudio = !!(lvData && lvData.audio && lvData.audio.fileId);
   const isReadyLocal = hasAiAudio && (!!audioBlobCache[lvData.audio.fileId] || idbAudioSet.has(lvData.audio.fileId));
   const voiceTag = hasAiAudio && lvData.audio.voice ? ` (${lvData.audio.voice})` : '';
@@ -2682,7 +2685,7 @@ function renderSentenceCards(lvData, isChildMode, isZhStory = false) {
             ${hasAudio ? `<button class="mini-btn rec-done-btn" onclick="playMyRecording('sent', ${idx})">▶️ 내발음</button>` : ''}
             ${isZhStory ? `<button class="mini-btn pinyin-mode" onclick="toggleSinglePinyin(${idx})">병음</button>` : ''}
             <button class="mini-btn" onclick="toggleSingleKo(${idx})">해석</button>
-            <button class="mini-btn" onclick="copySingleSentence(${idx})">📋 복사</button>
+            ${(isZhStory || activeCategory === 'private') ? `<button class="mini-btn" onclick="copySingleSentence(${idx})">📋 복사</button>` : ''}
           </div>
         </div>
         <div class="sentence-ko ${showAllKo ? '' : 'hidden'}" id="sent-ko-${idx}">
