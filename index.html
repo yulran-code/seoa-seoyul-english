@@ -828,6 +828,34 @@
     .modal-box { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 20px; }
     .modal-box.wide { max-width: 920px; }
     .input-field { width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; }
+    .vocab-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .muted-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+    }
+    .muted-chip button {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: none;
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -1055,6 +1083,12 @@
       <button class="btn" type="button" onclick="previewSelectedVoice()">🔊 미리듣기</button>
     </div>
 
+    <div id="mutedVocabSettingsSection" style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--border);">
+      <p style="font-size:12.5px;font-weight:700;color:#0f172a;margin:0 0 4px;">3. 🚫 핵심 어휘 '그만보기' 제외 목록 (<span id="mutedUserLabel">내 계정</span>)</p>
+      <p style="font-size:11.5px;color:var(--muted);margin:0 0 8px;">제외된 단어는 본문에는 계속 나오지만 파란색 밑줄과 핵심 어휘 카드에서 숨겨집니다.</p>
+      <div id="mutedVocabListArea" style="display:flex;flex-wrap:wrap;gap:6px;max-height:140px;overflow-y:auto;padding:8px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;"></div>
+    </div>
+    
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
       <button class="btn" onclick="closeSettings()">취소</button>
       <button class="btn btn-primary" onclick="saveSettings()">설정 저장</button>
@@ -1138,6 +1172,100 @@ let progressData = JSON.parse(localStorage.getItem('backup_progress') || '{}');
 let rewardsList = [];
 let redemptionsList = [];
 let sheetDictionaryMap = {};
+let mutedVocabMap = {};
+
+function saveMutedVocabToLocalCache() {
+  try {
+    const cachedRaw = localStorage.getItem(CACHE_DATA_KEY);
+    if (cachedRaw) {
+      const parsed = JSON.parse(cachedRaw);
+      parsed.mutedVocab = mutedVocabMap;
+      localStorage.setItem(CACHE_DATA_KEY, JSON.stringify(parsed));
+    }
+  } catch (_) {}
+}
+
+function isWordMutedForCurrentUser(word) {
+  if (!currentUser) return false;
+  const list = mutedVocabMap[currentUser] || [];
+  if (!list.length) return false;
+  const wLower = String(word || '').trim().toLowerCase();
+  if (!wLower) return false;
+  const mutedSet = new Set(list.map(x => String(x).trim().toLowerCase()));
+  if (mutedSet.has(wLower)) return true;
+
+  const parts = wLower.split(/\s+/);
+  if (parts.length === 1) {
+    return getStemCandidates(wLower).some(c => mutedSet.has(c));
+  }
+  const firstStems = getStemCandidates(parts[0]);
+  const rest = parts.slice(1).join(' ');
+  return firstStems.some(st => mutedSet.has(`${st} ${rest}`));
+}
+
+function getActiveVocabMap(rawVocabObj) {
+  const result = {};
+  if (!rawVocabObj || typeof rawVocabObj !== 'object') return result;
+  for (const [w, m] of Object.entries(rawVocabObj)) {
+    if (!isWordMutedForCurrentUser(w)) {
+      result[w] = m;
+    }
+  }
+  return result;
+}
+
+function muteVocabWord(word) {
+  if (!currentUser || !word) return;
+  const cleanW = String(word).trim();
+  if (!cleanW) return;
+  if (!Array.isArray(mutedVocabMap[currentUser])) mutedVocabMap[currentUser] = [];
+  const exists = mutedVocabMap[currentUser].some(w => String(w).trim().toLowerCase() === cleanW.toLowerCase());
+  if (!exists) {
+    mutedVocabMap[currentUser].push(cleanW);
+    saveMutedVocabToLocalCache();
+    enqueuePostPayload({ action: 'mute_vocab', user: currentUser, word: cleanW });
+  }
+  renderStory();
+  renderMutedVocabSettings();
+  notifyToast(`🚫 <strong>${cleanW}</strong> 단어를 핵심 어휘에서 제외했어요. (⚙️ 설정에서 복원 가능)`, 3000);
+}
+
+function unmuteVocabWord(word) {
+  if (!currentUser || !word) return;
+  const cleanW = String(word).trim().toLowerCase();
+  if (!Array.isArray(mutedVocabMap[currentUser])) return;
+  mutedVocabMap[currentUser] = mutedVocabMap[currentUser].filter(w => String(w).trim().toLowerCase() !== cleanW);
+  saveMutedVocabToLocalCache();
+  enqueuePostPayload({ action: 'unmute_vocab', user: currentUser, word: word });
+  renderStory();
+  renderMutedVocabSettings();
+  notifyToast(`↩️ <strong>${word}</strong> 단어를 핵심 어휘에 다시 포함했어요.`, 2600);
+}
+
+function renderMutedVocabSettings() {
+  const sec = document.getElementById('mutedVocabSettingsSection');
+  const labelEl = document.getElementById('mutedUserLabel');
+  const listArea = document.getElementById('mutedVocabListArea');
+  if (!sec || !listArea) return;
+
+  const userObj = usersList.find(u => u.id === currentUser);
+  sec.classList.toggle('hidden', !userObj);
+  if (!userObj) return;
+
+  if (labelEl) labelEl.textContent = `${userObj.name} 님`;
+  const list = mutedVocabMap[currentUser] || [];
+  if (!list.length) {
+    listArea.innerHTML = '<span style="font-size:12px;color:var(--muted);">제외한 단어가 없습니다. 학습 중 🚫 그만보기를 누르면 여기에 표시됩니다.</span>';
+    return;
+  }
+
+  listArea.innerHTML = list.map(w => `
+    <span class="muted-chip">
+      <span>${w}</span>
+      <button type="button" onclick="unmuteVocabWord('${escapeInlineArg(w)}')">↩️ 다시 보기</button>
+    </span>
+  `).join('');
+}  
 
 let showAllKo = false;
 let showAllPinyin = localStorage.getItem('show_all_pinyin') !== '0';
@@ -1376,6 +1504,9 @@ function applyPayloadToState(data) {
   allStories = data.stories || [];
   rewardsList = data.rewards || [];
   redemptionsList = data.redemptions || [];
+  if (data.mutedVocab && typeof data.mutedVocab === 'object') {
+    mutedVocabMap = data.mutedVocab;
+  }
   if (Array.isArray(data.dictionary)) {
     const nextDict = {};
     data.dictionary.forEach(item => {
@@ -2217,6 +2348,7 @@ function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
 }
 
 function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
+  vocabObj = getActiveVocabMap(vocabObj || {});
   const rawText = String(sentenceObj.en || '');
   const chunks = getSentenceChunks(sentenceObj);
 
@@ -2391,11 +2523,14 @@ function speakWordOnly(word, sentIdx, wIdx) {
   window.speechSynthesis.speak(u);
 }
 
-function showWordPopup(word, meaning) {
+function showWordPopup(word, meaning, allowMute = true) {
   stopSpeech();
   const rate = isChineseText_(word) ? 0.85 : 0.72;
   window.speechSynthesis.speak(createUtterance(word, rate));
-  notifyToast(`<strong>🔊 ${word}</strong> : ${meaning}`, 3400);
+  const muteBtnHtml = (allowMute && currentUser)
+    ? ` <button type="button" onclick="event.stopPropagation(); muteVocabWord('${escapeInlineArg(word)}')" style="margin-left:8px;background:#ef4444;color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:11.5px;font-weight:700;cursor:pointer;">🚫 그만보기</button>`
+    : '';
+  notifyToast(`<strong>🔊 ${word}</strong> : ${meaning}${muteBtnHtml}`, allowMute ? 4500 : 3200);
 }
 
 function renderStory() {
@@ -2471,19 +2606,28 @@ function renderStory() {
   renderSentenceCards(lvData, isChildMode, isZhStory);
 
   const vGrid = document.getElementById('vocabGrid');
-  const vocabEntries = Object.entries(lvData.vocab || {});
-  vGrid.innerHTML = vocabEntries.map(([word, mean], vIdx) => {
-    const vRate = isChineseText_(word) ? 0.85 : 0.72;
-    return `
-      <div class="vocab-item">
-        <div class="vocab-top-row">
-          <div class="vocab-word" onclick="speakText('${escapeInlineArg(word)}', ${vRate})">🔊 ${word}</div>
-          <button class="mini-btn" onclick="toggleSingleVocabMean(${vIdx})">뜻 보기</button>
+  const activeVocabObj = getActiveVocabMap(lvData.vocab || {});
+  const vocabEntries = Object.entries(activeVocabObj);
+  if (!vocabEntries.length) {
+    vGrid.innerHTML = '<div style="color:var(--muted);font-size:12.5px;">표시할 핵심 어휘가 없습니다. (⚙️ 설정에서 제외한 단어를 복원할 수 있어요)</div>';
+  } else {
+    vGrid.innerHTML = vocabEntries.map(([word, mean], vIdx) => {
+      const vRate = isChineseText_(word) ? 0.85 : 0.72;
+      const safeWord = escapeInlineArg(word);
+      return `
+        <div class="vocab-item">
+          <div class="vocab-top-row">
+            <div class="vocab-word" onclick="speakText('${safeWord}', ${vRate})">🔊 ${word}</div>
+            <div style="display:flex;gap:4px;">
+              <button class="mini-btn" onclick="toggleSingleVocabMean(${vIdx})">뜻 보기</button>
+              <button class="mini-btn" style="color:#dc2626;border-color:#fecaca;" onclick="muteVocabWord('${safeWord}')" title="핵심 어휘 및 파란색 하이라이트에서 제외">🚫 그만보기</button>
+            </div>
+          </div>
+          <div class="vocab-mean ${showAllVocabMean ? '' : 'hidden'}" id="vocab-mean-${vIdx}">${mean}</div>
         </div>
-        <div class="vocab-mean ${showAllVocabMean ? '' : 'hidden'}" id="vocab-mean-${vIdx}">${mean}</div>
-      </div>
-    `;
-  }).join('');
+      `;
+    }).join('');
+  }
 
   const pList = document.getElementById('phraseList');
   pList.innerHTML = (lvData.phrases || []).map((p, pIdx) => `
@@ -3463,6 +3607,7 @@ function renderProgressBoard() {
 function openSettings() {
   document.getElementById('gasUrlInput').value = getGasUrl();
   populateVoiceDropdown();
+  renderMutedVocabSettings();
   document.getElementById('settingsModal').style.display = 'block';
 }
 function closeSettings() {
