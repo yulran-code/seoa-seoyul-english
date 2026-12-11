@@ -2349,6 +2349,56 @@ function lookupWordMeaning(word, vocabObj) {
   return '';
 }
 
+async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1) {
+  const gasUrl = getGasUrl();
+  if (!gasUrl) {
+    notifyToast('⚠️ 구글 시트 웹앱 주소가 설정되지 않았습니다.', 3000);
+    return;
+  }
+
+  const story = getCurrentStory();
+  const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
+  const contextSent = lvData?.sentences?.[sentIdx]?.en || '';
+  const targetWord = String(word || '').trim();
+  if (!targetWord) return;
+
+  notifyToast(`⏳ <strong>${targetWord}</strong> 문맥 및 구문 분석 중...`, 12000);
+
+  try {
+    const res = await fetch(gasUrl, {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'add_dictionary_word',
+        word: targetWord,
+        context: contextSent,
+        charIndex: charIdx
+      })
+    });
+    const data = await res.json();
+
+    if (data.status === 'added' && data.word && data.meaning) {
+      sheetDictionaryMap[data.word.toLowerCase()] = data.meaning;
+      try {
+        const cachedRaw = localStorage.getItem(CACHE_DATA_KEY);
+        if (cachedRaw && Array.isArray(data.dictionary)) {
+          const parsed = JSON.parse(cachedRaw);
+          parsed.dictionary = data.dictionary;
+          localStorage.setItem(CACHE_DATA_KEY, JSON.stringify(parsed));
+        }
+      } catch (_) {}
+
+      renderStory();
+      const rate = isChineseText_(data.word) ? 0.85 : 0.72;
+      window.speechSynthesis.speak(createUtterance(data.word, rate));
+      notifyToast(`✅ 사전 등록 완료! <strong>${data.word}</strong> : ${data.meaning}`, 4000);
+    } else {
+      notifyToast(`⚠️ ${data.message || '사전 등록 중 오류가 발생했습니다. Code.gs 새 버전 배포를 확인해 주세요.'}`, 4200);
+    }
+  } catch (e) {
+    notifyToast('⚠️ 네트워크 오류로 사전에 추가하지 못했습니다.', 3500);
+  }
+}
+
 function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
   const story = getCurrentStory();
   const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
@@ -2359,8 +2409,30 @@ function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
     showWordPopup(spokenWord, meaning);
   } else {
     speakWordOnly(spokenWord, sentIdx, wIdx);
-    notifyToast(`<strong>🔊 ${spokenWord}</strong> : 사전에 없는 단어예요. (발음 재생)`, 2600);
+    const safeW = escapeInlineArg(spokenWord);
+    notifyToast(
+      `<strong>🔊 ${spokenWord}</strong> : 사전에 없는 단어예요.` +
+      ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeW}', ${sentIdx})" style="margin-left:8px;background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;">➕ AI 뜻 추가</button>`,
+      5500
+    );
   }
+}
+
+function handleChineseCharClick(sentIdx, charIdx, tokenIdx) {
+  const story = getCurrentStory();
+  const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
+  const rawText = String(lvData?.sentences?.[sentIdx]?.en || '');
+  const ch = rawText[charIdx] || '';
+  if (!ch) return;
+
+  speakWordOnly(ch, sentIdx, tokenIdx);
+  const safeCh = escapeInlineArg(ch);
+
+  notifyToast(
+    `<strong>🔊 ${ch}</strong> : 사전에 없는 표현이에요.` +
+    ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeCh}', ${sentIdx}, ${charIdx})" style="margin-left:8px;background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;">➕ AI 뜻 추가</button>`,
+    5500
+  );
 }
 
 function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
@@ -2368,11 +2440,26 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
   const chunks = getSentenceChunks(sentenceObj);
   const allVocab = vocabObj || {};
 
-  // [중국어 문장 전용 렌더링] 핵심 어휘는 파란색 하이라이트, 제외한 어휘는 일반 글씨로 표시하되 클릭 시 뜻 팝업 유지
+  // [중국어 문장 전용 렌더링] 핵심 어휘 + VocabDictionary 등록 중국어 어휘 통합 매칭
   if (isChineseText_(rawText)) {
     updatePinyinButtonVisibility_(true);
 
-    const vocabEntries = Object.entries(allVocab)
+    const combinedZhMap = {};
+    if (typeof sheetDictionaryMap === 'object' && sheetDictionaryMap) {
+      for (const [dKey, dMean] of Object.entries(sheetDictionaryMap)) {
+        if (isChineseText_(dKey)) {
+          combinedZhMap[dKey] = { mean: dMean, muted: true };
+        }
+      }
+    }
+    for (const [vKey, vMean] of Object.entries(allVocab)) {
+      const cleanK = vKey.trim();
+      if (cleanK) {
+        combinedZhMap[cleanK] = { mean: vMean, muted: isWordMutedForCurrentUser(cleanK) };
+      }
+    }
+
+    const vocabEntries = Object.entries(combinedZhMap)
       .sort((a, b) => b[0].trim().length - a[0].trim().length);
 
     const chunkEndCharSet = new Set();
@@ -2391,11 +2478,11 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
     while (i < rawText.length) {
       let matched = null;
 
-      for (const [vKey, vMean] of vocabEntries) {
+      for (const [vKey, vObj] of vocabEntries) {
         const cleanKey = vKey.trim();
         if (!cleanKey) continue;
         if (rawText.slice(i, i + cleanKey.length) === cleanKey) {
-          matched = { key: cleanKey, mean: vMean, muted: isWordMutedForCurrentUser(cleanKey) };
+          matched = { key: cleanKey, mean: vObj.mean, muted: vObj.muted };
           break;
         }
       }
@@ -2425,10 +2512,9 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
           : '';
 
         if (/[\u4e00-\u9fff]/.test(ch)) {
-          const safeCh = escapeInlineArg(ch);
           htmlParts.push(
             `<span class="word-token" id="wt-${sentIdx}-${tokenIdx}">` +
-            `<span onclick="event.stopPropagation(); speakBrowserTts_('${safeCh}', 0.8)">${ch}</span>` +
+            `<span onclick="event.stopPropagation(); handleChineseCharClick(${sentIdx}, ${i}, ${tokenIdx})">${ch}</span>` +
             `</span>${slashHtml}`
           );
         } else {
@@ -2446,22 +2532,38 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
     return `<div class="zh-text">${htmlParts.join('')}</div>${pinyinHtml}`;
   }
 
-  // [영어 문장 렌더링]
+  // [영어 문장 렌더링] 핵심 어휘 + VocabDictionary 등록 2~3단어 묶음 구문 통합 매칭
   updatePinyinButtonVisibility_(false);
 
   const storyObj = getCurrentStory();
   const isConanStory = String(storyObj?.series || '').toLowerCase() === 'conan';
 
+  const combinedEnMap = {};
+  if (typeof sheetDictionaryMap === 'object' && sheetDictionaryMap) {
+    for (const [dKey, dMean] of Object.entries(sheetDictionaryMap)) {
+      if (!isChineseText_(dKey) && dKey.trim().includes(' ')) {
+        combinedEnMap[dKey.trim()] = { mean: dMean, muted: true };
+      }
+    }
+  }
+  for (const [vKey, vMean] of Object.entries(allVocab)) {
+    const cleanK = vKey.trim();
+    if (cleanK) {
+      combinedEnMap[cleanK] = { mean: vMean, muted: isWordMutedForCurrentUser(cleanK) };
+    }
+  }
+
   const rawWords = rawText.split(/\s+/);
   const cleanWords = rawWords.map(w => w.toLowerCase().replace(/[^a-z']/g, ''));
-  const vocabEntries = Object.entries(allVocab).sort((a, b) => b[0].length - a[0].length);
+  const vocabEntries = Object.entries(combinedEnMap).sort((a, b) => b[0].length - a[0].length);
   const chunkEndSet = new Set(chunks.slice(0, -1).map(c => c.end));
 
   const wordMeanMap = {};
   for (let i = 0; i < rawWords.length; i++) {
     if (wordMeanMap[i]) continue;
-    for (const [vKey, vMean] of vocabEntries) {
-      const isMuted = isWordMutedForCurrentUser(vKey);
+    for (const [vKey, vObj] of vocabEntries) {
+      const vMean = vObj.mean;
+      const isMuted = vObj.muted;
       const keyParts = vKey.trim().toLowerCase().split(/\s+/);
       if (keyParts.length > 1 && i + keyParts.length <= rawWords.length) {
         let allMatch = true;
