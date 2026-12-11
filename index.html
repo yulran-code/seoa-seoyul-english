@@ -1218,16 +1218,32 @@ function muteVocabWord(word) {
   if (!currentUser || !word) return;
   const cleanW = String(word).trim();
   if (!cleanW) return;
+
+  const story = getCurrentStory();
+  const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
+  const rawVocab = lvData?.vocab || {};
+  const matchedEntry = Object.entries(rawVocab).find(([k]) => k.trim().toLowerCase() === cleanW.toLowerCase());
+  const foundMean = matchedEntry ? String(matchedEntry[1]).trim() : lookupWordMeaning(cleanW, rawVocab);
+
+  if (foundMean) {
+    sheetDictionaryMap[cleanW.toLowerCase()] = foundMean;
+  }
+
   if (!Array.isArray(mutedVocabMap[currentUser])) mutedVocabMap[currentUser] = [];
   const exists = mutedVocabMap[currentUser].some(w => String(w).trim().toLowerCase() === cleanW.toLowerCase());
   if (!exists) {
     mutedVocabMap[currentUser].push(cleanW);
     saveMutedVocabToLocalCache();
-    enqueuePostPayload({ action: 'mute_vocab', user: currentUser, word: cleanW });
+    enqueuePostPayload({
+      action: 'mute_vocab',
+      user: currentUser,
+      word: cleanW,
+      meaning: foundMean || ''
+    });
   }
   renderStory();
   renderMutedVocabSettings();
-  notifyToast(`🚫 <strong>${cleanW}</strong> 단어를 핵심 어휘에서 제외했어요. (⚙️ 설정에서 복원 가능)`, 3000);
+  notifyToast(`🚫 <strong>${cleanW}</strong> 단어를 핵심 어휘에서 제외했어요. (사전에는 유지됩니다)`, 3000);
 }
 
 function unmuteVocabWord(word) {
@@ -2336,8 +2352,8 @@ function lookupWordMeaning(word, vocabObj) {
 function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
   const story = getCurrentStory();
   const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
-  const vocabObj = lvData?.vocab || {};
-  const meaning = lookupWordMeaning(spokenWord, vocabObj);
+  const allVocab = lvData?.vocab || {};
+  const meaning = lookupWordMeaning(spokenWord, allVocab);
 
   if (meaning) {
     showWordPopup(spokenWord, meaning);
@@ -2348,17 +2364,16 @@ function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
 }
 
 function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
-  vocabObj = getActiveVocabMap(vocabObj || {});
   const rawText = String(sentenceObj.en || '');
   const chunks = getSentenceChunks(sentenceObj);
+  const allVocab = vocabObj || {};
 
-  // [중국어 문장 전용 렌더링] 핵심 어휘 덩어리 매칭 + 한자 클릭 발음 + 개별 토글 가능한 병음 줄
+  // [중국어 문장 전용 렌더링] 핵심 어휘는 파란색 하이라이트, 제외한 어휘는 일반 글씨로 표시하되 클릭 시 뜻 팝업 유지
   if (isChineseText_(rawText)) {
     updatePinyinButtonVisibility_(true);
 
-    const vocabEntries = vocabObj
-      ? Object.entries(vocabObj).sort((a, b) => b[0].trim().length - a[0].trim().length)
-      : [];
+    const vocabEntries = Object.entries(allVocab)
+      .sort((a, b) => b[0].trim().length - a[0].trim().length);
 
     const chunkEndCharSet = new Set();
     if (isReviewMode && chunks.length > 1) {
@@ -2380,7 +2395,7 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
         const cleanKey = vKey.trim();
         if (!cleanKey) continue;
         if (rawText.slice(i, i + cleanKey.length) === cleanKey) {
-          matched = { key: cleanKey, mean: vMean };
+          matched = { key: cleanKey, mean: vMean, muted: isWordMutedForCurrentUser(cleanKey) };
           break;
         }
       }
@@ -2395,9 +2410,10 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
             slashHtml = `<span class="review-chunk-slash" title="검수용 끊어읽기 구분선">/</span>`;
           }
         }
+        const spanClass = matched.muted ? '' : ' class="vocab-highlight"';
         htmlParts.push(
           `<span class="word-token" id="wt-${sentIdx}-${tokenIdx}">` +
-          `<span class="vocab-highlight" onclick="event.stopPropagation(); showWordPopup('${safeKey}', '${safeMean}')">${matched.key}</span>` +
+          `<span${spanClass} onclick="event.stopPropagation(); showWordPopup('${safeKey}', '${safeMean}')">${matched.key}</span>` +
           `</span>${slashHtml}`
         );
         i += matched.key.length;
@@ -2438,13 +2454,14 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
 
   const rawWords = rawText.split(/\s+/);
   const cleanWords = rawWords.map(w => w.toLowerCase().replace(/[^a-z']/g, ''));
-  const vocabEntries = vocabObj ? Object.entries(vocabObj).sort((a, b) => b[0].length - a[0].length) : [];
+  const vocabEntries = Object.entries(allVocab).sort((a, b) => b[0].length - a[0].length);
   const chunkEndSet = new Set(chunks.slice(0, -1).map(c => c.end));
 
   const wordMeanMap = {};
   for (let i = 0; i < rawWords.length; i++) {
     if (wordMeanMap[i]) continue;
     for (const [vKey, vMean] of vocabEntries) {
+      const isMuted = isWordMutedForCurrentUser(vKey);
       const keyParts = vKey.trim().toLowerCase().split(/\s+/);
       if (keyParts.length > 1 && i + keyParts.length <= rawWords.length) {
         let allMatch = true;
@@ -2457,7 +2474,7 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
         }
         if (allMatch) {
           for (let k = 0; k < keyParts.length; k++) {
-            wordMeanMap[i + k] = { key: vKey, mean: vMean };
+            wordMeanMap[i + k] = { key: vKey, mean: vMean, muted: isMuted };
           }
           break;
         }
@@ -2474,15 +2491,15 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
             }
           }
           if (sepTargetIdx !== -1) {
-            wordMeanMap[i] = { key: vKey, mean: vMean };
-            wordMeanMap[sepTargetIdx] = { key: vKey, mean: vMean };
+            wordMeanMap[i] = { key: vKey, mean: vMean, muted: isMuted };
+            wordMeanMap[sepTargetIdx] = { key: vKey, mean: vMean, muted: isMuted };
             break;
           }
         }
       } else if (keyParts.length === 1) {
         const cands = getStemCandidates(cleanWords[i]);
         if (cands.includes(keyParts[0])) {
-          wordMeanMap[i] = { key: vKey, mean: vMean };
+          wordMeanMap[i] = { key: vKey, mean: vMean, muted: isMuted };
           break;
         }
       }
@@ -2501,7 +2518,8 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
     } else if (wordMeanMap[wIdx]) {
       const safePhrase = escapeInlineArg(wordMeanMap[wIdx].key);
       const safeMean = escapeInlineArg(wordMeanMap[wIdx].mean);
-      innerHtml = `<span class="vocab-highlight" onclick="event.stopPropagation(); showWordPopup('${safePhrase}', '${safeMean}')">${rawWord}</span>`;
+      const spanClass = wordMeanMap[wIdx].muted ? '' : ' class="vocab-highlight"';
+      innerHtml = `<span${spanClass} onclick="event.stopPropagation(); showWordPopup('${safePhrase}', '${safeMean}')">${rawWord}</span>`;
     } else if (safeSpoken) {
       innerHtml = `<span onclick="event.stopPropagation(); handleAnyWordClick('${safeSpoken}', ${sentIdx}, ${wIdx})">${rawWord}</span>`;
     }
@@ -2523,14 +2541,11 @@ function speakWordOnly(word, sentIdx, wIdx) {
   window.speechSynthesis.speak(u);
 }
 
-function showWordPopup(word, meaning, allowMute = true) {
+function showWordPopup(word, meaning) {
   stopSpeech();
   const rate = isChineseText_(word) ? 0.85 : 0.72;
   window.speechSynthesis.speak(createUtterance(word, rate));
-  const muteBtnHtml = (allowMute && currentUser)
-    ? ` <button type="button" onclick="event.stopPropagation(); muteVocabWord('${escapeInlineArg(word)}')" style="margin-left:8px;background:#ef4444;color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:11.5px;font-weight:700;cursor:pointer;">🚫 그만보기</button>`
-    : '';
-  notifyToast(`<strong>🔊 ${word}</strong> : ${meaning}${muteBtnHtml}`, allowMute ? 4500 : 3200);
+  notifyToast(`<strong>🔊 ${word}</strong> : ${meaning}`, 3500);
 }
 
 function renderStory() {
