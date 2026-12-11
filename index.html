@@ -2168,41 +2168,42 @@ function getSentenceChunks(sentenceObj) {
 
 const IRREGULAR_VERB_MAP = {
   "went": "go", "gone": "go", "goes": "go",
-  "came": "come", "comes": "come",
+  "came": "come", "comes": "come", "became": "become", "overcame": "overcome",
   "saw": "see", "seen": "see", "sees": "see",
-  "took": "take", "taken": "take", "takes": "take",
-  "gave": "give", "given": "give", "gives": "give",
-  "got": "get", "gotten": "get", "gets": "get",
+  "took": "take", "taken": "take", "takes": "take", "mistook": "mistake", "mistaken": "mistake", "shook": "shake", "shaken": "shake", "forsook": "forsake", "forsaken": "forsake",
+  "gave": "give", "given": "give", "gives": "give", "forgave": "forgive", "forgiven": "forgive",
+  "got": "get", "gotten": "get", "gets": "get", "forgot": "forget", "forgotten": "forget",
   "made": "make", "makes": "make",
-  "found": "find", "finds": "find",
-  "knew": "know", "known": "know", "knows": "know",
-  "thought": "think", "thinks": "think",
-  "said": "say", "says": "say",
-  "told": "tell", "tells": "tell",
+  "found": "find", "finds": "find", "bound": "bind", "wound": "wind", "ground": "grind",
+  "knew": "know", "known": "know", "knows": "know", "grew": "grow", "grown": "grow", "blew": "blow", "blown": "blow", "drew": "draw", "drawn": "draw", "flew": "fly", "flown": "fly", "threw": "throw", "thrown": "throw",
+  "thought": "think", "thinks": "think", "brought": "bring", "brings": "bring", "bought": "buy", "buys": "buy", "fought": "fight", "sought": "seek", "caught": "catch", "taught": "teach",
+  "said": "say", "says": "say", "paid": "pay", "laid": "lay",
+  "told": "tell", "tells": "tell", "sold": "sell", "sells": "sell",
   "ran": "run", "runs": "run",
-  "felt": "feel", "feels": "feel",
+  "felt": "feel", "feels": "feel", "knelt": "kneel", "dealt": "deal", "meant": "mean", "dreamt": "dream", "learnt": "learn", "burnt": "burn",
+  "kept": "keep", "keeps": "keep", "slept": "sleep", "wept": "weep", "swept": "sweep", "crept": "creep",
   "heard": "hear", "hears": "hear",
   "left": "leave", "leaves": "leave",
-  "met": "meet", "meets": "meet",
-  "kept": "keep", "keeps": "keep",
+  "met": "meet", "meets": "meet", "bled": "bleed", "bleeds": "bleed", "fed": "feed", "led": "lead", "fled": "flee", "sped": "speed", "bred": "breed",
   "held": "hold", "holds": "hold",
-  "brought": "bring", "brings": "bring",
-  "began": "begin", "begun": "begin", "begins": "begin",
-  "stood": "stand", "stands": "stand",
-  "sat": "sit", "sits": "sit",
+  "began": "begin", "begun": "begin", "begins": "begin", "drank": "drink", "drunk": "drink", "sang": "sing", "sung": "sing", "sank": "sink", "sunk": "sink", "rang": "ring", "rung": "ring", "swam": "swim", "swum": "swim", "shrank": "shrink", "shrunk": "shrink", "sprang": "spring", "sprung": "spring",
+  "stood": "stand", "stands": "stand", "understood": "understand",
+  "sat": "sit", "sits": "sit", "spat": "spit",
   "read": "read", "reads": "read",
-  "wrote": "write", "written": "write", "writes": "write",
-  "spoke": "speak", "spoken": "speak", "speaks": "speak",
-  "broke": "break", "broken": "break", "breaks": "break",
-  "flew": "fly", "flown": "fly", "flies": "fly",
-  "threw": "throw", "thrown": "throw", "throws": "throw",
+  "wrote": "write", "written": "write", "writes": "write", "rode": "ride", "ridden": "ride", "rose": "rise", "risen": "rise", "arose": "arise", "arisen": "arise", "drove": "drive", "driven": "drive", "strove": "strive", "striven": "strive",
+  "spoke": "speak", "spoken": "speak", "speaks": "speak", "broke": "break", "broken": "break", "breaks": "break", "chose": "choose", "chosen": "choose", "froze": "freeze", "frozen": "freeze", "woke": "wake", "woken": "wake", "wakes": "wake", "stole": "steal", "stolen": "steal", "steals": "steal",
   "lost": "lose", "loses": "lose",
-  "won": "win", "wins": "win",
-  "bought": "buy", "buys": "buy",
-  "stole": "steal", "stolen": "steal", "steals": "steal",
-  "hid": "hide", "hidden": "hide", "hides": "hide",
-  "woke": "wake", "woken": "wake", "wakes": "wake",
-  "was": "be", "were": "be", "been": "be", "am": "be", "is": "be", "are": "be"
+  "won": "win", "wins": "win", "spun": "spin",
+  "hid": "hide", "hidden": "hide", "hides": "hide", "bit": "bite", "bitten": "bite", "slid": "slide",
+  "fell": "fall", "fallen": "fall",
+  "bore": "bear", "born": "bear", "borne": "bear", "tore": "tear", "torn": "tear", "wore": "wear", "worn": "wear", "swore": "swear", "sworn": "swear",
+  "sent": "send", "spent": "spend", "lent": "lend", "bent": "bend", "built": "build",
+  "hung": "hang", "dug": "dig", "clung": "cling", "flung": "fling", "stung": "sting", "strung": "string", "swung": "swing", "wrung": "wring", "struck": "strike", "stuck": "stick",
+  "shone": "shine", "shot": "shoot", "lit": "light", "lay": "lie", "lain": "lie",
+  "slew": "slay", "slain": "slay", "sown": "sow",
+  "was": "be", "were": "be", "been": "be", "am": "be", "is": "be", "are": "be",
+  "feet": "foot", "teeth": "tooth", "men": "man", "women": "woman", "children": "child", "people": "person",
+  "lives": "life", "leaves": "leaf", "knives": "knife", "wives": "wife", "thieves": "thief", "wolves": "wolf", "shelves": "shelf"
 };
 
 const BUILTIN_MINI_DICT = {
@@ -2325,88 +2326,47 @@ function getStemCandidates(word) {
   return Array.from(candidates);
 }
 
-function lookupWordMeaning(word, vocabObj) {
+function lookupWordEntry(word, vocabObj) {
   const candidates = getStemCandidates(word);
 
   if (vocabObj) {
     const entries = Object.entries(vocabObj);
     for (const cand of candidates) {
       const hit = entries.find(([k]) => k.trim().toLowerCase() === cand);
-      if (hit) return hit[1];
+      if (hit) return { headword: hit[0].trim(), meaning: hit[1] };
     }
   }
 
   if (typeof sheetDictionaryMap !== 'undefined' && sheetDictionaryMap) {
     for (const cand of candidates) {
-      if (sheetDictionaryMap[cand]) return sheetDictionaryMap[cand];
+      if (sheetDictionaryMap[cand]) return { headword: cand, meaning: sheetDictionaryMap[cand] };
     }
   }
 
   for (const cand of candidates) {
-    if (BUILTIN_MINI_DICT[cand]) return BUILTIN_MINI_DICT[cand];
+    if (BUILTIN_MINI_DICT[cand]) return { headword: cand, meaning: BUILTIN_MINI_DICT[cand] };
   }
 
-  return '';
+  return null;
 }
 
-async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1) {
-  const gasUrl = getGasUrl();
-  if (!gasUrl) {
-    notifyToast('⚠️ 구글 시트 웹앱 주소가 설정되지 않았습니다.', 3000);
-    return;
-  }
-
-  const story = getCurrentStory();
-  const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
-  const contextSent = lvData?.sentences?.[sentIdx]?.en || '';
-  const targetWord = String(word || '').trim();
-  if (!targetWord) return;
-
-  notifyToast(`⏳ <strong>${targetWord}</strong> 문맥 및 구문 분석 중...`, 12000);
-
-  try {
-    const res = await fetch(gasUrl, {
-      method: 'POST',
-      body: JSON.stringify({
-        action: 'add_dictionary_word',
-        word: targetWord,
-        context: contextSent,
-        charIndex: charIdx
-      })
-    });
-    const data = await res.json();
-
-    if (data.status === 'added' && data.word && data.meaning) {
-      sheetDictionaryMap[data.word.toLowerCase()] = data.meaning;
-      try {
-        const cachedRaw = localStorage.getItem(CACHE_DATA_KEY);
-        if (cachedRaw && Array.isArray(data.dictionary)) {
-          const parsed = JSON.parse(cachedRaw);
-          parsed.dictionary = data.dictionary;
-          localStorage.setItem(CACHE_DATA_KEY, JSON.stringify(parsed));
-        }
-      } catch (_) {}
-
-      renderStory();
-      const rate = isChineseText_(data.word) ? 0.85 : 0.72;
-      window.speechSynthesis.speak(createUtterance(data.word, rate));
-      notifyToast(`✅ 사전 등록 완료! <strong>${data.word}</strong> : ${data.meaning}`, 4000);
-    } else {
-      notifyToast(`⚠️ ${data.message || '사전 등록 중 오류가 발생했습니다. Code.gs 새 버전 배포를 확인해 주세요.'}`, 4200);
-    }
-  } catch (e) {
-    notifyToast('⚠️ 네트워크 오류로 사전에 추가하지 못했습니다.', 3500);
-  }
+function lookupWordMeaning(word, vocabObj) {
+  const entry = lookupWordEntry(word, vocabObj);
+  return entry ? entry.meaning : '';
 }
 
 function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
   const story = getCurrentStory();
   const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
   const allVocab = lvData?.vocab || {};
-  const meaning = lookupWordMeaning(spokenWord, allVocab);
+  const entry = lookupWordEntry(spokenWord, allVocab);
 
-  if (meaning) {
-    showWordPopup(spokenWord, meaning);
+  if (entry) {
+    const isInflected = spokenWord.trim().toLowerCase() !== entry.headword.toLowerCase();
+    const displayLabel = isInflected ? `${spokenWord} (원형: ${entry.headword})` : spokenWord;
+    stopSpeech();
+    window.speechSynthesis.speak(createUtterance(spokenWord, 0.72));
+    notifyToast(`<strong>🔊 ${displayLabel}</strong> : ${entry.meaning}`, 3500);
   } else {
     speakWordOnly(spokenWord, sentIdx, wIdx);
     const safeW = escapeInlineArg(spokenWord);
@@ -2416,7 +2376,7 @@ function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
       5500
     );
   }
-}
+}  
 
 function handleChineseCharClick(sentIdx, charIdx, tokenIdx) {
   const story = getCurrentStory();
