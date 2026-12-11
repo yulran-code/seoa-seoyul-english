@@ -2685,9 +2685,36 @@ function renderStory() {
 
   renderSentenceCards(lvData, isChildMode, isZhStory);
 
+  function isVocabInSentences(vocabKey, sentencesArr) {
+  const cleanKey = String(vocabKey || '').trim();
+  if (!cleanKey || !Array.isArray(sentencesArr) || !sentencesArr.length) return false;
+  const fullText = sentencesArr.map(s => String(s.en || '')).join(' ');
+
+  if (isChineseText_(cleanKey)) {
+    return fullText.includes(cleanKey);
+  }
+
+  const rawTokens = fullText.toLowerCase().match(/[a-z']+/g) || [];
+  const stemSet = new Set();
+  for (const tok of rawTokens) {
+    stemSet.add(tok);
+    for (const cand of getStemCandidates(tok)) {
+      stemSet.add(cand);
+    }
+  }
+
+  const keyParts = cleanKey.toLowerCase().split(/\s+/).map(p => p.replace(/[^a-z']/g, '')).filter(Boolean);
+  if (!keyParts.length) return false;
+
+  return keyParts.every(part => {
+    if (stemSet.has(part)) return true;
+    return getStemCandidates(part).some(c => stemSet.has(c));
+  });
+}
+
   const vGrid = document.getElementById('vocabGrid');
   const activeVocabObj = getActiveVocabMap(lvData.vocab || {});
-  const vocabEntries = Object.entries(activeVocabObj);
+  const vocabEntries = Object.entries(activeVocabObj).filter(([word]) => isVocabInSentences(word, lvData.sentences));
   if (!vocabEntries.length) {
     vGrid.innerHTML = '<div style="color:var(--muted);font-size:12.5px;">표시할 핵심 어휘가 없습니다. (⚙️ 설정에서 제외한 단어를 복원할 수 있어요)</div>';
   } else {
