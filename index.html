@@ -1804,6 +1804,11 @@ function switchStoryCategory(cat) {
   resetSessionTrackers();
   activeCategory = cat;
   currentStoryIdx = 0;
+  if (cat === 'private') {
+    speechRate = 1.0;
+    const speedBtn = document.getElementById('speedBtn');
+    if (speedBtn) speedBtn.textContent = '속도 1x';
+  }
   updateAuthView();
 }
 
@@ -2107,6 +2112,11 @@ function selectEpisode(idx) {
   stopSpeech();
   resetSessionTrackers();
   currentStoryIdx = idx;
+  if (activeCategory === 'private') {
+    speechRate = 1.0;
+    const speedBtn = document.getElementById('speedBtn');
+    if (speedBtn) speedBtn.textContent = '속도 1x';
+  }
   showAllKo = false;
   showAllVocabMean = false;
   showAllPhraseKo = false;
@@ -2355,7 +2365,7 @@ function lookupWordMeaning(word, vocabObj) {
   return entry ? entry.meaning : '';
 }
 
-async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1) {
+async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1, isSpeaking = false) {
   const gasUrl = getGasUrl();
   if (!gasUrl) {
     notifyToast('⚠️ 구글 시트 웹앱 주소가 설정되지 않았습니다.', 3000);
@@ -2364,7 +2374,9 @@ async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1) {
 
   const story = getCurrentStory();
   const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
-  const contextSent = lvData?.sentences?.[sentIdx]?.en || '';
+  const contextSent = isSpeaking
+    ? (lvData?.speaking?.[sentIdx]?.en || '')
+    : (lvData?.sentences?.[sentIdx]?.en || '');
   const targetWord = String(word || '').trim();
   if (!targetWord) return;
 
