@@ -2355,6 +2355,56 @@ function lookupWordMeaning(word, vocabObj) {
   return entry ? entry.meaning : '';
 }
 
+async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1) {
+  const gasUrl = getGasUrl();
+  if (!gasUrl) {
+    notifyToast('⚠️ 구글 시트 웹앱 주소가 설정되지 않았습니다.', 3000);
+    return;
+  }
+
+  const story = getCurrentStory();
+  const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
+  const contextSent = lvData?.sentences?.[sentIdx]?.en || '';
+  const targetWord = String(word || '').trim();
+  if (!targetWord) return;
+
+  notifyToast(`⏳ <strong>${targetWord}</strong> 문맥 및 구문 분석 중...`, 12000);
+
+  try {
+    const res = await fetch(gasUrl, {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'add_dictionary_word',
+        word: targetWord,
+        context: contextSent,
+        charIndex: charIdx
+      })
+    });
+    const data = await res.json();
+
+    if (data.status === 'added' && data.word && data.meaning) {
+      sheetDictionaryMap[data.word.toLowerCase()] = data.meaning;
+      try {
+        const cachedRaw = localStorage.getItem(CACHE_DATA_KEY);
+        if (cachedRaw && Array.isArray(data.dictionary)) {
+          const parsed = JSON.parse(cachedRaw);
+          parsed.dictionary = data.dictionary;
+          localStorage.setItem(CACHE_DATA_KEY, JSON.stringify(parsed));
+        }
+      } catch (_) {}
+
+      renderStory();
+      const rate = isChineseText_(data.word) ? 0.85 : 0.72;
+      window.speechSynthesis.speak(createUtterance(data.word, rate));
+      notifyToast(`✅ 사전 등록 완료! <strong>${data.word}</strong> : ${data.meaning}`, 4000);
+    } else {
+      notifyToast(`⚠️ ${data.message || '사전 등록 중 오류가 발생했습니다. Code.gs 새 버전 배포를 확인해 주세요.'}`, 4200);
+    }
+  } catch (e) {
+    notifyToast('⚠️ 네트워크 오류로 사전에 추가하지 못했습니다.', 3500);
+  }
+}  
+  
 function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
   const story = getCurrentStory();
   const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
