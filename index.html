@@ -3342,23 +3342,170 @@ async function playBySemanticChunks(sentIdx) {
 }
 
 /* ==================== 스피킹 단어·한자 터치 & 통합 녹음 로직 ==================== */
+function handleSpeakingWordClick(spokenWord, spIdx, wIdx, presetKey = '', presetMean = '') {
+  const el = document.getElementById(`sw-${spIdx}-${wIdx}`);
+  if (el) {
+    document.querySelectorAll('.speak-word').forEach(node => node.classList.remove('active-speak-word'));
+    el.classList.add('active-speak-word');
+    setTimeout(() => el.classList.remove('active-speak-word'), 1200);
+  }
+
+  if (presetKey && presetMean) {
+    showWordPopup(presetKey, presetMean);
+    return;
+  }
+
+  const story = getCurrentStory();
+  const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
+  const allVocab = lvData?.vocab || {};
+  const entry = lookupWordEntry(spokenWord, allVocab);
+
+  if (entry) {
+    const isInflected = spokenWord.trim().toLowerCase() !== entry.headword.toLowerCase();
+    const displayLabel = isInflected ? `${spokenWord} (원형: ${entry.headword})` : spokenWord;
+    stopSpeech();
+    window.speechSynthesis.speak(createUtterance(spokenWord, 0.72));
+    notifyToast(`<strong>🔊 ${displayLabel}</strong> : ${entry.meaning}`, 3500);
+  } else {
+    speakSingleSlowWord(spokenWord, spIdx, wIdx);
+    const safeW = escapeInlineArg(spokenWord);
+    notifyToast(
+      `<strong>🔊 ${spokenWord}</strong> : 사전에 없는 단어예요.` +
+      ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeW}', ${spIdx}, -1, true)" style="margin-left:8px;background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;">➕ AI 뜻 추가</button>`,
+      6000
+    );
+  }
+}
+
+function handleSpeakingChineseCharClick(spIdx, charIdx, tokenIdx) {
+  const story = getCurrentStory();
+  const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
+  const rawText = String(lvData?.speaking?.[spIdx]?.en || '');
+  const ch = rawText[charIdx] || '';
+  if (!ch) return;
+
+  speakSingleSlowWord(ch, spIdx, tokenIdx);
+  const safeCh = escapeInlineArg(ch);
+
+  notifyToast(
+    `<strong>🔊 ${ch}</strong> : 사전에 없는 표현이에요.` +
+    ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeCh}', ${spIdx}, ${charIdx}, true)" style="margin-left:8px;background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;">➕ AI 뜻 추가</button>`,
+    6000
+  );
+}
+
 function formatSpeakingWordsHtml(sentenceEn, spIdx) {
   const raw = String(sentenceEn || '');
+  const story = getCurrentStory();
+  const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
+  const allVocab = lvData?.vocab || {};
+
+  // [중국어 스피킹 문장] 핵심 어휘 + VocabDictionary 등록 중국어 어휘 매칭 & 미등록 한자 AI 추가 지원
   if (isChineseText_(raw)) {
-    const inner = Array.from(raw).map((ch, idx) => {
-      if (!/[\u4e00-\u9fff]/.test(ch)) return ch;
-      const safeCh = escapeInlineArg(ch);
-      return `<span class="speak-word zh-char" id="sw-${spIdx}-${idx}" onclick="event.stopPropagation(); speakSingleSlowWord('${safeCh}', ${spIdx}, ${idx})">${ch}</span>`;
-    }).join('');
-    return `<span class="zh-text">${inner}</span>`;
+    const combinedZhMap = {};
+    if (typeof sheetDictionaryMap === 'object' && sheetDictionaryMap) {
+      for (const [dKey, dMean] of Object.entries(sheetDictionaryMap)) {
+        if (isChineseText_(dKey)) combinedZhMap[dKey] = dMean;
+      }
+    }
+    for (const [vKey, vMean] of Object.entries(allVocab)) {
+      const cleanK = vKey.trim();
+      if (cleanK) combinedZhMap[cleanK] = vMean;
+    }
+
+    const vocabEntries = Object.entries(combinedZhMap)
+      .sort((a, b) => b[0].trim().length - a[0].trim().length);
+
+    const htmlParts = [];
+    let i = 0;
+    let tokenIdx = 0;
+
+    while (i < raw.length) {
+      let matched = null;
+      for (const [vKey, vMean] of vocabEntries) {
+        const cleanKey = vKey.trim();
+        if (!cleanKey) continue;
+        if (raw.slice(i, i + cleanKey.length) === cleanKey) {
+          matched = { key: cleanKey, mean: vMean };
+          break;
+        }
+      }
+
+      if (matched) {
+        const safeKey = escapeInlineArg(matched.key);
+        const safeMean = escapeInlineArg(matched.mean);
+        htmlParts.push(
+          `<span class="speak-word zh-char" id="sw-${spIdx}-${tokenIdx}" onclick="event.stopPropagation(); handleSpeakingWordClick('${safeKey}', ${spIdx}, ${tokenIdx}, '${safeKey}', '${safeMean}')">${matched.key}</span>`
+        );
+        i += matched.key.length;
+        tokenIdx++;
+      } else {
+        const ch = raw[i];
+        if (/[\u4e00-\u9fff]/.test(ch)) {
+          htmlParts.push(
+            `<span class="speak-word zh-char" id="sw-${spIdx}-${tokenIdx}" onclick="event.stopPropagation(); handleSpeakingChineseCharClick(${spIdx}, ${i}, ${tokenIdx})">${ch}</span>`
+          );
+        } else {
+          htmlParts.push(ch);
+        }
+        i++;
+        tokenIdx++;
+      }
+    }
+    return `<span class="zh-text">${htmlParts.join('')}</span>`;
+  }
+
+  // [영어 스피킹 문장] 묶음 구문(2~3단어) + 개별 단어 사전 조회 및 미등록 단어 AI 추가 지원
+  const combinedEnMap = {};
+  if (typeof sheetDictionaryMap === 'object' && sheetDictionaryMap) {
+    for (const [dKey, dMean] of Object.entries(sheetDictionaryMap)) {
+      if (!isChineseText_(dKey) && dKey.trim().includes(' ')) {
+        combinedEnMap[dKey.trim()] = dMean;
+      }
+    }
+  }
+  for (const [vKey, vMean] of Object.entries(allVocab)) {
+    const cleanK = vKey.trim();
+    if (cleanK) combinedEnMap[cleanK] = vMean;
   }
 
   const tokens = raw.split(/\s+/);
+  const cleanTokens = tokens.map(w => w.toLowerCase().replace(/[^a-z']/g, ''));
+  const vocabEntries = Object.entries(combinedEnMap).sort((a, b) => b[0].length - a[0].length);
+  const wordMeanMap = {};
+
+  for (let i = 0; i < tokens.length; i++) {
+    if (wordMeanMap[i]) continue;
+    for (const [vKey, vMean] of vocabEntries) {
+      const keyParts = vKey.trim().toLowerCase().split(/\s+/);
+      if (keyParts.length > 1 && i + keyParts.length <= tokens.length) {
+        let allMatch = true;
+        for (let k = 0; k < keyParts.length; k++) {
+          if (!getStemCandidates(cleanTokens[i + k]).includes(keyParts[k])) {
+            allMatch = false;
+            break;
+          }
+        }
+        if (allMatch) {
+          for (let k = 0; k < keyParts.length; k++) {
+            wordMeanMap[i + k] = { key: vKey, mean: vMean };
+          }
+          break;
+        }
+      }
+    }
+  }
+
   return tokens.map((rawWord, wIdx) => {
     const cleanAlpha = rawWord.replace(/[^a-zA-Z']/g, '');
     const safeSpoken = escapeInlineArg(cleanAlpha);
     if (!safeSpoken) return rawWord;
-    return `<span class="speak-word" id="sw-${spIdx}-${wIdx}" onclick="event.stopPropagation(); speakSingleSlowWord('${safeSpoken}', ${spIdx}, ${wIdx})">${rawWord}</span>`;
+    if (wordMeanMap[wIdx]) {
+      const safeKey = escapeInlineArg(wordMeanMap[wIdx].key);
+      const safeMean = escapeInlineArg(wordMeanMap[wIdx].mean);
+      return `<span class="speak-word" id="sw-${spIdx}-${wIdx}" onclick="event.stopPropagation(); handleSpeakingWordClick('${safeSpoken}', ${spIdx}, ${wIdx}, '${safeKey}', '${safeMean}')">${rawWord}</span>`;
+    }
+    return `<span class="speak-word" id="sw-${spIdx}-${wIdx}" onclick="event.stopPropagation(); handleSpeakingWordClick('${safeSpoken}', ${spIdx}, ${wIdx})">${rawWord}</span>`;
   }).join(' ');
 }
 
@@ -3379,17 +3526,21 @@ function speakSingleSlowWord(word, spIdx, wIdx) {
 
 function renderSpeakingList(speakingArr, isChildMode) {
   const spList = document.getElementById('speakingList');
+  const story = getCurrentStory();
+  const isMomPrivate = activeCategory === 'private' || (story && story.owner && story.owner !== 'public');
+  const listenRate = (isMomPrivate || !isChildMode) ? 1.0 : 0.68;
+  const listenBtnLabel = (isMomPrivate || !isChildMode) ? '🔊 듣기' : '🐢 천천히 듣기';
+
   spList.innerHTML = speakingArr.map((sp, idx) => {
     const isRec = activeRecTarget && activeRecTarget.type === 'speak' && activeRecTarget.idx === idx;
     const hasAudio = !!speakRecordUrls[idx];
-    const listenRate = isChineseText_(sp.en) ? 0.85 : (isChildMode ? 0.68 : 0.85);
     return `
       <div class="speak-item ${hasAudio ? 'rec-done' : ''}">
         <div class="speak-sentence ${isChineseText_(sp.en) ? 'zh-speak' : ''}">${formatSpeakingWordsHtml(sp.en, idx)}</div>
         <div class="speak-ko">${sp.ko}</div>
         <div class="speak-btns">
           <button class="btn" onclick="speakText('${escapeInlineArg(sp.en)}', ${listenRate})">
-            🐢 천천히 듣기
+            ${listenBtnLabel}
           </button>
           <button class="btn btn-rec ${isRec ? 'recording' : ''}" onclick="toggleRecord('speak', ${idx})">
             ${isRec ? '⏹ 녹음 중지' : (hasAudio ? '✅ 다시 녹음' : '🎤 녹음하기')}
