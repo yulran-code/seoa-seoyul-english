@@ -2280,6 +2280,26 @@ const BUILTIN_MINI_DICT = {
   "hand": "손", "eye": "눈", "ear": "귀", "head": "머리", "face": "얼굴", "heart": "마음, 심장", "mind": "마음, 생각"
 };
 
+const BUILTIN_PHRASE_DICT = {
+  "kind of": "~의 종류, 일종의",
+  "sort of": "~의 종류, 일종의",
+  "a lot of": "많은",
+  "lots of": "많은",
+  "in front of": "~의 앞에",
+  "next to": "~의 옆에",
+  "each other": "서로",
+  "right away": "당장, 곧바로",
+  "at least": "적어도",
+  "at first": "처음에는",
+  "in fact": "사실은",
+  "for example": "예를 들어",
+  "of course": "물론",
+  "all day": "하루 종일",
+  "right now": "지금 당장",
+  "on time": "제시간에",
+  "in trouble": "곤경에 처한"
+};  
+  
 function getStemCandidates(word) {
   const w = String(word || '').toLowerCase().replace(/[^a-z']/g, '').trim();
   if (!w) return [];
@@ -2364,7 +2384,7 @@ function lookupWordMeaning(word, vocabObj) {
   return entry ? entry.meaning : '';
 }
 
-async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1, isSpeaking = false) {
+async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1, isSpeaking = false, wordIdx = -1) {
   const gasUrl = getGasUrl();
   if (!gasUrl) {
     notifyToast('⚠️ 구글 시트 웹앱 주소가 설정되지 않았습니다.', 3000);
@@ -2388,7 +2408,8 @@ async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1, isSpeakin
         action: 'add_dictionary_word',
         word: targetWord,
         context: contextSent,
-        charIndex: charIdx
+        charIndex: charIdx,
+        wordIndex: wordIdx
       })
     });
     const data = await res.json();
@@ -2407,7 +2428,7 @@ async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1, isSpeakin
       renderStory();
       const rate = isChineseText_(data.word) ? 0.85 : 0.72;
       window.speechSynthesis.speak(createUtterance(data.word, rate));
-      notifyToast(`✅ 사전 등록 완료! <strong>${data.word}</strong> : ${data.meaning}`, 4000);
+      notifyToast(`✅ 사전 등록 완료! <strong>${data.word}</strong> : ${data.meaning}`, 4200);
     } else {
       notifyToast(`⚠️ ${data.message || '사전 등록 중 오류가 발생했습니다. Code.gs 새 버전 배포를 확인해 주세요.'}`, 4200);
     }
@@ -2421,20 +2442,24 @@ function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
   const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
   const allVocab = lvData?.vocab || {};
   const entry = lookupWordEntry(spokenWord, allVocab);
+  const safeW = escapeInlineArg(spokenWord);
 
   if (entry) {
     const isInflected = spokenWord.trim().toLowerCase() !== entry.headword.toLowerCase();
     const displayLabel = isInflected ? `${spokenWord} (원형: ${entry.headword})` : spokenWord;
     stopSpeech();
     window.speechSynthesis.speak(createUtterance(spokenWord, 0.72));
-    notifyToast(`<strong>🔊 ${displayLabel}</strong> : ${entry.meaning}`, 3500);
+    notifyToast(
+      `<strong>🔊 ${displayLabel}</strong> : ${entry.meaning}` +
+      ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeW}', ${sentIdx}, -1, false, ${wIdx})" style="margin-left:8px;background:#475569;color:#fff;border:none;border-radius:6px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">➕ 문맥·숙어 AI 분석</button>`,
+      5500
+    );
   } else {
     speakWordOnly(spokenWord, sentIdx, wIdx);
-    const safeW = escapeInlineArg(spokenWord);
     notifyToast(
       `<strong>🔊 ${spokenWord}</strong> : 사전에 없는 단어예요.` +
-      ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeW}', ${sentIdx})" style="margin-left:8px;background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;">➕ AI 뜻 추가</button>`,
-      5500
+      ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeW}', ${sentIdx}, -1, false, ${wIdx})" style="margin-left:8px;background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;">➕ AI 뜻 추가</button>`,
+      6000
     );
   }
 }
@@ -2560,6 +2585,11 @@ function formatSentenceHtml(sentenceObj, vocabObj, sentIdx) {
   const isConanStory = String(storyObj?.series || '').toLowerCase() === 'conan';
 
   const combinedEnMap = {};
+  if (typeof BUILTIN_PHRASE_DICT === 'object' && BUILTIN_PHRASE_DICT) {
+  for (const [pKey, pMean] of Object.entries(BUILTIN_PHRASE_DICT)) {
+    combinedEnMap[pKey.trim()] = { mean: pMean, muted: true };
+  }
+}
   if (typeof sheetDictionaryMap === 'object' && sheetDictionaryMap) {
     for (const [dKey, dMean] of Object.entries(sheetDictionaryMap)) {
       if (!isChineseText_(dKey) && dKey.trim().includes(' ')) {
@@ -3358,8 +3388,21 @@ function handleSpeakingWordClick(spokenWord, spIdx, wIdx, presetKey = '', preset
     setTimeout(() => el.classList.remove('active-speak-word'), 1200);
   }
 
+  const safeSpoken = escapeInlineArg(spokenWord);
+
   if (presetKey && presetMean) {
-    showWordPopup(presetKey, presetMean);
+    stopSpeech();
+    const rate = isChineseText_(presetKey) ? 0.85 : 0.72;
+    window.speechSynthesis.speak(createUtterance(presetKey, rate));
+    if (isChineseText_(presetKey)) {
+      notifyToast(`<strong>🔊 ${presetKey}</strong> : ${presetMean}`, 3500);
+    } else {
+      notifyToast(
+        `<strong>🔊 ${presetKey}</strong> : ${presetMean}` +
+        ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeSpoken}', ${spIdx}, -1, true, ${wIdx})" style="margin-left:8px;background:#475569;color:#fff;border:none;border-radius:6px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">➕ 문맥·숙어 AI 분석</button>`,
+        5500
+      );
+    }
     return;
   }
 
@@ -3373,13 +3416,16 @@ function handleSpeakingWordClick(spokenWord, spIdx, wIdx, presetKey = '', preset
     const displayLabel = isInflected ? `${spokenWord} (원형: ${entry.headword})` : spokenWord;
     stopSpeech();
     window.speechSynthesis.speak(createUtterance(spokenWord, 0.72));
-    notifyToast(`<strong>🔊 ${displayLabel}</strong> : ${entry.meaning}`, 3500);
+    notifyToast(
+      `<strong>🔊 ${displayLabel}</strong> : ${entry.meaning}` +
+      ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeSpoken}', ${spIdx}, -1, true, ${wIdx})" style="margin-left:8px;background:#475569;color:#fff;border:none;border-radius:6px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">➕ 문맥·숙어 AI 분석</button>`,
+      5500
+    );
   } else {
     speakSingleSlowWord(spokenWord, spIdx, wIdx);
-    const safeW = escapeInlineArg(spokenWord);
     notifyToast(
       `<strong>🔊 ${spokenWord}</strong> : 사전에 없는 단어예요.` +
-      ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeW}', ${spIdx}, -1, true)" style="margin-left:8px;background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;">➕ AI 뜻 추가</button>`,
+      ` <button type="button" onclick="event.stopPropagation(); addUnknownWordToDictionary('${safeSpoken}', ${spIdx}, -1, true, ${wIdx})" style="margin-left:8px;background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;">➕ AI 뜻 추가</button>`,
       6000
     );
   }
@@ -3465,6 +3511,11 @@ function formatSpeakingWordsHtml(sentenceEn, spIdx) {
 
   // [영어 스피킹 문장] 묶음 구문(2~3단어) + 개별 단어 사전 조회 및 미등록 단어 AI 추가 지원
   const combinedEnMap = {};
+  if (typeof BUILTIN_PHRASE_DICT === 'object' && BUILTIN_PHRASE_DICT) {
+  for (const [pKey, pMean] of Object.entries(BUILTIN_PHRASE_DICT)) {
+    combinedEnMap[pKey.trim()] = { mean: pMean, muted: true };
+  }
+}
   if (typeof sheetDictionaryMap === 'object' && sheetDictionaryMap) {
     for (const [dKey, dMean] of Object.entries(sheetDictionaryMap)) {
       if (!isChineseText_(dKey) && dKey.trim().includes(' ')) {
