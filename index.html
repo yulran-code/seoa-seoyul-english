@@ -1284,7 +1284,16 @@ let showAllVocabMean = false;
 let showAllPhraseKo = false;
 let speechRate = 1.0;
 let stepPlayCancel = false;
-const isReviewMode = new URLSearchParams(window.location.search).get('mode') === 'review';
+const _reviewParams = new URLSearchParams(window.location.search);
+const isReviewMode = _reviewParams.get('mode') === 'review'
+  || _reviewParams.has('test')
+  || window.location.hash.toLowerCase() === '#test';
+
+window.addEventListener('hashchange', () => {
+  if (window.location.hash.toLowerCase() === '#test' && !isReviewMode) {
+    location.reload();
+  }
+});
 
 const audioBlobCache = {};
 const audioFetchPromises = {};
