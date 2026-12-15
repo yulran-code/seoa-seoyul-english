@@ -3454,7 +3454,7 @@ function formatSpeakingWordsHtml(sentenceEn, spIdx) {
   const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
   const allVocab = lvData?.vocab || {};
 
-  // [중국어 스피킹 문장] 핵심 어휘 + VocabDictionary 등록 중국어 어휘 매칭 & 미등록 한자 AI 추가 지원
+  // [중국어 스피킹 문장]
   if (isChineseText_(raw)) {
     const combinedZhMap = {};
     if (typeof sheetDictionaryMap === 'object' && sheetDictionaryMap) {
@@ -3509,13 +3509,13 @@ function formatSpeakingWordsHtml(sentenceEn, spIdx) {
     return `<span class="zh-text">${htmlParts.join('')}</span>`;
   }
 
-  // [영어 스피킹 문장] 묶음 구문(2~3단어) + 개별 단어 사전 조회 및 미등록 단어 AI 추가 지원
+  // [영어 스피킹 문장] 내장 숙어 + 시트 사전 묶음 구문 + 핵심 어휘 통합 매칭
   const combinedEnMap = {};
   if (typeof BUILTIN_PHRASE_DICT === 'object' && BUILTIN_PHRASE_DICT) {
-  for (const [pKey, pMean] of Object.entries(BUILTIN_PHRASE_DICT)) {
-    combinedEnMap[pKey.trim()] = { mean: pMean, muted: true };
+    for (const [pKey, pMean] of Object.entries(BUILTIN_PHRASE_DICT)) {
+      combinedEnMap[pKey.trim()] = pMean;
+    }
   }
-}
   if (typeof sheetDictionaryMap === 'object' && sheetDictionaryMap) {
     for (const [dKey, dMean] of Object.entries(sheetDictionaryMap)) {
       if (!isChineseText_(dKey) && dKey.trim().includes(' ')) {
@@ -3535,7 +3535,8 @@ function formatSpeakingWordsHtml(sentenceEn, spIdx) {
 
   for (let i = 0; i < tokens.length; i++) {
     if (wordMeanMap[i]) continue;
-    for (const [vKey, vMean] of vocabEntries) {
+    for (const [vKey, vMeanVal] of vocabEntries) {
+      const meanStr = (vMeanVal && typeof vMeanVal === 'object') ? (vMeanVal.mean || '') : String(vMeanVal || '');
       const keyParts = vKey.trim().toLowerCase().split(/\s+/);
       if (keyParts.length > 1 && i + keyParts.length <= tokens.length) {
         let allMatch = true;
@@ -3547,7 +3548,7 @@ function formatSpeakingWordsHtml(sentenceEn, spIdx) {
         }
         if (allMatch) {
           for (let k = 0; k < keyParts.length; k++) {
-            wordMeanMap[i + k] = { key: vKey, mean: vMean };
+            wordMeanMap[i + k] = { key: vKey, mean: meanStr };
           }
           break;
         }
@@ -3559,7 +3560,7 @@ function formatSpeakingWordsHtml(sentenceEn, spIdx) {
     const cleanAlpha = rawWord.replace(/[^a-zA-Z']/g, '');
     const safeSpoken = escapeInlineArg(cleanAlpha);
     if (!safeSpoken) return rawWord;
-    if (wordMeanMap[wIdx]) {
+    if (wordMeanMap[wIdx] && wordMeanMap[wIdx].mean) {
       const safeKey = escapeInlineArg(wordMeanMap[wIdx].key);
       const safeMean = escapeInlineArg(wordMeanMap[wIdx].mean);
       return `<span class="speak-word" id="sw-${spIdx}-${wIdx}" onclick="event.stopPropagation(); handleSpeakingWordClick('${safeSpoken}', ${spIdx}, ${wIdx}, '${safeKey}', '${safeMean}')">${rawWord}</span>`;
