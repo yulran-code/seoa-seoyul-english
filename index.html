@@ -828,12 +828,6 @@
     .modal-box { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 20px; }
     .modal-box.wide { max-width: 920px; }
     .input-field { width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; }
-    .vocab-top-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
-    }
     .muted-chip {
       display: inline-flex;
       align-items: center;
@@ -1116,7 +1110,8 @@
 </div>
 
 <script>
-const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycby7pqe1UeemP6U6QNUacfO65hF-7g93Eh9aj1N-Rjis1WECHgAgYGQF3aWiB4Ocm9Ye6A/exec";
+const OLD_GAS_URL = "https://script.google.com/macros/s/AKfycby7pqe1UeemP6U6QNUacfO65hF-7g93Eh9aj1N-Rjis1WECHgAgYGQF3aWiB4Ocm9Ye6A/exec";
+const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbxQvXiNIVgZuG9vBVwMXuq9wHG8WznyZCZUOt0HRW142-xPwewEhtkqsXyf7lt4DzU6EQ/exec";
 
 const DEFAULT_USERS = [
   { id: 'seoa', name: '서아', pin: '3333', defaultLevel: 'lv1' },
@@ -1156,7 +1151,7 @@ const NO_BREAK_AFTER_WORDS = new Set([
   'to', 'very', 'so', 'too', 'big', 'blue', 'thin', 'old', 'new', 'little', 'small', 'dark', 'empty', 'famous'
 ]);
 
-const CACHE_DATA_KEY = 'cached_app_payload_v1';
+const CACHE_DATA_KEY = 'cached_app_payload_v2';
 const PENDING_POSTS_KEY = 'pending_post_queue_v1';
 
 let usersList = [...DEFAULT_USERS];
@@ -1281,7 +1276,7 @@ function renderMutedVocabSettings() {
       <button type="button" onclick="unmuteVocabWord('${escapeInlineArg(w)}')">↩️ 다시 보기</button>
     </span>
   `).join('');
-}  
+}
 
 let showAllKo = false;
 let showAllPinyin = localStorage.getItem('show_all_pinyin') !== '0';
@@ -1307,7 +1302,11 @@ let speakRecordUrls = {};
 let quizSolvedMap = {};
 
 function getGasUrl() {
-  const raw = (localStorage.getItem('gas_web_app_url') || DEFAULT_GAS_URL).trim();
+  const stored = (localStorage.getItem('gas_web_app_url') || '').trim();
+  const raw = (!stored || stored === OLD_GAS_URL) ? DEFAULT_GAS_URL : stored;
+  if (stored === OLD_GAS_URL) {
+    localStorage.setItem('gas_web_app_url', DEFAULT_GAS_URL);
+  }
   const mdMatch = raw.match(/^\[([^\]]+)\]\([^)]+\)$/);
   return mdMatch ? mdMatch[1].trim() : raw;
 }
@@ -1406,7 +1405,7 @@ function speakBrowserTts_(text, customRate) {
   window.speechSynthesis.speak(createUtterance(cleanText, customRate || 0.85));
 }
 
-/* ==================== IndexedDB 오디오 영구 저장소 ==================== */
+/* ==================== IndexedDB 오디오 영구 저장소 (구형 fileId 호환용) ==================== */
 function openAudioIdb() {
   return new Promise(resolve => {
     if (idbInstance) return resolve(idbInstance);
@@ -1565,7 +1564,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (me && !LEVELS.some(l => l.id === currentLevel)) {
       currentLevel = me.defaultLevel || 'lv1';
     }
-    speechRate = currentLevel === 'lv1' ? 0.85 : 1.0;
+    speechRate = (activeCategory === 'private' || currentLevel !== 'lv1') ? 1.0 : 0.85;
     document.getElementById('speedBtn').textContent = `속도 ${speechRate}x`;
   }
 
@@ -2077,7 +2076,7 @@ function selectLevel(lvId) {
   stopSpeech();
   resetSessionTrackers();
   currentLevel = lvId;
-  speechRate = lvId === 'lv1' ? 0.85 : 1.0;
+  speechRate = (activeCategory === 'private' || lvId !== 'lv1') ? 1.0 : 0.85;
   document.getElementById('speedBtn').textContent = `속도 ${speechRate}x`;
   renderLevelTabs();
   renderEpisodeBar();
@@ -2100,7 +2099,7 @@ function renderEpisodeBar() {
         const done = isStoryCompleted(currentUser, pKey) ? ' ✅' : '';
         const sched = st.isScheduled ? ' 🔒[예약]' : '';
         const lvData = st.levels[currentLevel] || st.levels.lv3;
-        const hasAudio = (lvData && lvData.audio && lvData.audio.fileId) ? ' 🎧' : '';
+        const hasAudio = (lvData && lvData.audio && (lvData.audio.url || lvData.audio.fileId)) ? ' 🎧' : '';
         const prefix = idx === 0 ? '📌 오늘의 학습 · ' : '📅 ';
         return `<option value="${idx}" ${idx === currentStoryIdx ? 'selected' : ''}>${prefix}${st.date} · ${st.title}${hasAudio}${sched}${done}</option>`;
       }).join('')}
@@ -2415,8 +2414,8 @@ async function addUnknownWordToDictionary(word, sentIdx, charIdx = -1, isSpeakin
   } catch (e) {
     notifyToast('⚠️ 네트워크 오류로 사전에 추가하지 못했습니다.', 3500);
   }
-}  
-  
+}
+
 function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
   const story = getCurrentStory();
   const lvData = story?.levels?.[currentLevel] || story?.levels?.lv3;
@@ -2438,7 +2437,7 @@ function handleAnyWordClick(spokenWord, sentIdx, wIdx) {
       5500
     );
   }
-}  
+}
 
 function handleChineseCharClick(sentIdx, charIdx, tokenIdx) {
   const story = getCurrentStory();
@@ -2693,8 +2692,10 @@ function renderStory() {
   const isMomPrivate = isZhStory || activeCategory === 'private' || (story.owner && story.owner !== 'public');
   const copyAllBtn = document.getElementById('copyAllBtn');
   if (copyAllBtn) copyAllBtn.style.display = isMomPrivate ? 'inline-flex' : 'none';
-  const hasAiAudio = !!(lvData && lvData.audio && lvData.audio.fileId);
-  const isReadyLocal = hasAiAudio && (!!audioBlobCache[lvData.audio.fileId] || idbAudioSet.has(lvData.audio.fileId));
+
+  const audioKey = lvData?.audio?.url || lvData?.audio?.fileId || '';
+  const hasAiAudio = !!audioKey;
+  const isReadyLocal = hasAiAudio && (!!lvData?.audio?.url || !!audioBlobCache[audioKey] || idbAudioSet.has(audioKey));
   const voiceTag = hasAiAudio && lvData.audio.voice ? ` (${lvData.audio.voice})` : '';
 
   document.getElementById('storyTitle').innerHTML = `${story.title} ${
@@ -2748,31 +2749,31 @@ function renderStory() {
   renderSentenceCards(lvData, isChildMode, isZhStory);
 
   function isVocabInSentences(vocabKey, sentencesArr) {
-  const cleanKey = String(vocabKey || '').trim();
-  if (!cleanKey || !Array.isArray(sentencesArr) || !sentencesArr.length) return false;
-  const fullText = sentencesArr.map(s => String(s.en || '')).join(' ');
+    const cleanKey = String(vocabKey || '').trim();
+    if (!cleanKey || !Array.isArray(sentencesArr) || !sentencesArr.length) return false;
+    const fullText = sentencesArr.map(s => String(s.en || '')).join(' ');
 
-  if (isChineseText_(cleanKey)) {
-    return fullText.includes(cleanKey);
-  }
-
-  const rawTokens = fullText.toLowerCase().match(/[a-z']+/g) || [];
-  const stemSet = new Set();
-  for (const tok of rawTokens) {
-    stemSet.add(tok);
-    for (const cand of getStemCandidates(tok)) {
-      stemSet.add(cand);
+    if (isChineseText_(cleanKey)) {
+      return fullText.includes(cleanKey);
     }
+
+    const rawTokens = fullText.toLowerCase().match(/[a-z']+/g) || [];
+    const stemSet = new Set();
+    for (const tok of rawTokens) {
+      stemSet.add(tok);
+      for (const cand of getStemCandidates(tok)) {
+        stemSet.add(cand);
+      }
+    }
+
+    const keyParts = cleanKey.toLowerCase().split(/\s+/).map(p => p.replace(/[^a-z']/g, '')).filter(Boolean);
+    if (!keyParts.length) return false;
+
+    return keyParts.every(part => {
+      if (stemSet.has(part)) return true;
+      return getStemCandidates(part).some(c => stemSet.has(c));
+    });
   }
-
-  const keyParts = cleanKey.toLowerCase().split(/\s+/).map(p => p.replace(/[^a-z']/g, '')).filter(Boolean);
-  if (!keyParts.length) return false;
-
-  return keyParts.every(part => {
-    if (stemSet.has(part)) return true;
-    return getStemCandidates(part).some(c => stemSet.has(c));
-  });
-}
 
   const vGrid = document.getElementById('vocabGrid');
   const activeVocabObj = getActiveVocabMap(lvData.vocab || {});
@@ -2887,7 +2888,18 @@ function toggleAllPhraseKo() {
   });
 }
 
-/* ==================== AI 성우 오디오 선로딩 + IndexedDB 캐시 + 재생 ==================== */
+/* ==================== GitHub MP3 직접 재생 + 구형 Drive 캐시 호환 ==================== */
+async function resolveAiAudioSrc(audioObj, isBackgroundPrefetch = false) {
+  if (!audioObj) return null;
+  if (audioObj.url) {
+    return String(audioObj.url).trim();
+  }
+  if (audioObj.fileId) {
+    return getAiAudioBlobUrl(audioObj.fileId, isBackgroundPrefetch);
+  }
+  return null;
+}
+
 async function getAiAudioBlobUrl(fileId, isBackgroundPrefetch = false) {
   if (!fileId) return null;
   if (audioBlobCache[fileId]) return audioBlobCache[fileId];
@@ -2944,10 +2956,6 @@ async function getAiAudioBlobUrl(fileId, isBackgroundPrefetch = false) {
           }
         }
         return blobUrl;
-      } else if (!isBackgroundPrefetch && data.stories && !data.base64) {
-        notifyToast('⚠️ Apps Script에서 <strong>Code.gs 새 버전 배포</strong>가 필요합니다. (현재 기기 음성으로 대체 재생)', 5500);
-      } else if (!isBackgroundPrefetch && data.status === 'error') {
-        notifyToast(`⚠️ 오디오 불러오기 오류: ${data.message}`, 4500);
       }
     } catch (e) {
       if (!isBackgroundPrefetch) {
@@ -2972,16 +2980,16 @@ function prefetchCurrentStoryAudio() {
   if (!story) return;
 
   const lvData = story.levels[currentLevel] || story.levels.lv3;
-  const primaryId = lvData?.audio?.fileId;
-  if (primaryId && !audioBlobCache[primaryId]) {
-    getAiAudioBlobUrl(primaryId, true);
+  const primaryAudio = lvData?.audio;
+  if (primaryAudio && !primaryAudio.url && primaryAudio.fileId && !audioBlobCache[primaryAudio.fileId]) {
+    getAiAudioBlobUrl(primaryAudio.fileId, true);
   }
 
   if (activeCategory === 'public') {
     const neighborLv = currentLevel === 'lv1' ? 'lv2' : (currentLevel === 'lv2' ? 'lv1' : null);
-    const neighborId = neighborLv ? story.levels?.[neighborLv]?.audio?.fileId : null;
-    if (neighborId && !audioBlobCache[neighborId]) {
-      setTimeout(() => getAiAudioBlobUrl(neighborId, true), 400);
+    const neighborAudio = neighborLv ? story.levels?.[neighborLv]?.audio : null;
+    if (neighborAudio && !neighborAudio.url && neighborAudio.fileId && !audioBlobCache[neighborAudio.fileId]) {
+      setTimeout(() => getAiAudioBlobUrl(neighborAudio.fileId, true), 400);
     }
   }
 }
@@ -3061,14 +3069,14 @@ async function playAllSentences() {
   const lvData = story.levels[currentLevel] || story.levels.lv3;
   if (!lvData) return;
 
-  if (lvData.audio && lvData.audio.fileId) {
-    const blobUrl = await getAiAudioBlobUrl(lvData.audio.fileId, false);
-    if (blobUrl) {
+  if (lvData.audio && (lvData.audio.url || lvData.audio.fileId)) {
+    const audioSrc = await resolveAiAudioSrc(lvData.audio, false);
+    if (audioSrc) {
       const player = document.getElementById('cloudMp3Player');
       audioMode = 'all';
       audioTimings = lvData.audio.timings || [];
-      if (player.src !== blobUrl) {
-        player.src = blobUrl;
+      if (player.src !== audioSrc) {
+        player.src = audioSrc;
         player.load();
       }
       player.currentTime = 0;
@@ -3111,15 +3119,15 @@ async function speakSingle(idx) {
   const card = document.getElementById(`sent-card-${idx}`);
   if (card) card.classList.add('speaking');
 
-  if (lvData.audio && lvData.audio.fileId && Array.isArray(lvData.audio.timings) && lvData.audio.timings[idx]) {
-    const blobUrl = await getAiAudioBlobUrl(lvData.audio.fileId, false);
-    if (blobUrl) {
+  if (lvData.audio && (lvData.audio.url || lvData.audio.fileId) && Array.isArray(lvData.audio.timings) && lvData.audio.timings[idx]) {
+    const audioSrc = await resolveAiAudioSrc(lvData.audio, false);
+    if (audioSrc) {
       const player = document.getElementById('cloudMp3Player');
       const [startSec, endSec] = lvData.audio.timings[idx];
       audioMode = 'single';
       audioSingleEnd = endSec;
-      if (player.src !== blobUrl) {
-        player.src = blobUrl;
+      if (player.src !== audioSrc) {
+        player.src = audioSrc;
         player.load();
       }
       player.currentTime = Math.max(0, startSec - 0.03);
